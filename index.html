@@ -34,6 +34,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="metrics">
   <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
   <div class="metric"><span>Adaptive bag capacity (multi-venue CEX depth)</span><b id="capacity">—</b><small id="depthstatus">Loading order-book depth…</small></div>
+  <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
   <div class="metric"><span>Journey progress (price + time)</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
@@ -159,6 +160,8 @@ function evaluate(){
  $("depthstatus").textContent=state.capacity>0?"Adaptive estimate · "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" CEX books":"Waiting for CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
  $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% of capacity · raw qualifying flow "+fmt(state.rawBag):"Waiting for visible depth";
+ $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
+ $("destinationdetail").textContent=j.direction===1?"Heading towards the estimated supply zone":"Heading towards the estimated demand zone";
  $("journeyprogress").textContent=(progress.total*100).toFixed(1)+"%";
  $("journeydetail").textContent="Price distance "+(progress.distance*100).toFixed(1)+"% · time "+(progress.time*100).toFixed(1)+"%";
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
