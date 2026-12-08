@@ -407,6 +407,8 @@ function regionText(r){
  return fmt(r.low)+" – "+fmt(r.high)+" (study region only)";
 }
 let latestTopDownAnalysis=null;
+const topDownCacheBySymbol=new Map();
+const TOP_DOWN_CACHE_MS=5*60*1000;
 const TOP_DOWN_FRAMES=[{tf:"1M",weight:3},{tf:"1w",weight:3},{tf:"1d",weight:2},{tf:"4h",weight:2},{tf:"1h",weight:1},{tf:"30m",weight:1},{tf:"15m",weight:1}];
 function intervalCloseTime(open,tf){
  if(tf==="1M"){const d=new Date(open);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);}
@@ -415,6 +417,8 @@ function intervalCloseTime(open,tf){
 }
 async function readTopDownTimeframes(){
  const symbol=$("symbol").value.toUpperCase(),now=Date.now();
+ const cached=topDownCacheBySymbol.get(symbol);
+ if(cached&&now-cached.savedAt<TOP_DOWN_CACHE_MS)return cached.value;
  const results=await Promise.allSettled(TOP_DOWN_FRAMES.map(async item=>{
   const response=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+symbol+"&interval="+item.tf+"&limit=100");
   if(!response.ok)throw new Error(item.tf+" feed HTTP "+response.status);
@@ -428,7 +432,9 @@ async function readTopDownTimeframes(){
  const frames=results.map((r,i)=>r.status==="fulfilled"?r.value:{timeframe:TOP_DOWN_FRAMES[i].tf,weight:TOP_DOWN_FRAMES[i].weight,score:0,direction:0,error:r.reason?.message||"Unavailable"});
  const valid=frames.filter(x=>!x.error),weighted=valid.reduce((sum,x)=>sum+x.score*x.weight,0),weightTotal=valid.reduce((sum,x)=>sum+x.weight,0);
  const direction=valid.length>=4?(weighted>=4?1:weighted<=-4?-1:0):0;
- return {ready:valid.length>=4,direction,weighted,weightTotal,frames,summary:frames.map(x=>x.timeframe+": "+(x.error||((x.direction===1?"Bullish":x.direction===-1?"Bearish":"Neutral")+" ("+x.ema+", RSI "+x.rsi.toFixed(1)+")"))).join(" · ")};
+ const value={ready:valid.length>=4,direction,weighted,weightTotal,frames,summary:frames.map(x=>x.timeframe+": "+(x.error||((x.direction===1?"Bullish":x.direction===-1?"Bearish":"Neutral")+" ("+x.ema+", RSI "+x.rsi.toFixed(1)+")"))).join(" · ")};
+ topDownCacheBySymbol.set(symbol,{savedAt:now,value});
+ return value;
 }
 async function makeMarketPrediction(topDown=latestTopDownAnalysis){
  const z=zoneLevels(),a=assessMarketDirection();
@@ -541,24 +547,30 @@ function renderPrediction(p){
  });
 }
 let predictionTelegramPending=false;
+function currentLagosDigestSlot(){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+ const hour=Number(parts.hour);
+ if(hour!==9&&hour!==21)return null;
+ return parts.year+"-"+parts.month+"-"+parts.day+"-"+(hour===9?"morning":"evening");
+}
 async function sendPredictionTelegramAlert(p){
  if(!p||predictionTelegramPending)return;
- const sentKey=STORAGE_KEY+":telegram-prediction:"+p.id;
- const cadenceKey=STORAGE_KEY+":telegram-last-sent:"+p.symbol;
- try{if(localStorage.getItem(sentKey)==="sent")return;const previous=Number(localStorage.getItem(cadenceKey))||0;if(Date.now()-previous<3600000)return;}catch(e){}
+ const slot=currentLagosDigestSlot();
+ if(!slot)return;
+ const sentKey=STORAGE_KEY+":telegram-digest:"+slot;
+ try{if(localStorage.getItem(sentKey)==="sent")return;}catch(e){}
  predictionTelegramPending=true;
  try{
   const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-   type:"prediction",symbol:p.symbol,timeframe:p.interval,
-   observation:p.regions?regionText(p.regions.entry):"Not available",
-   destination:p.regions?regionText(p.regions.target):"Not available",
-   invalidation:p.regions?regionText(p.regions.invalidation):"Not available"
+   type:"digest",symbol:p.symbol,timeframe:p.interval,
+   status:"Latest research snapshot refreshed",
+   note:"Automated educational market-model summary. No trading instructions or price targets."
   })});
   let result={};try{result=await response.json();}catch(e){}
   if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
-  try{localStorage.setItem(sentKey,"sent");localStorage.setItem(cadenceKey,String(Date.now()));}catch(e){}
-  log("Automatic hourly market-study alert sent to Telegram.");
- }catch(e){log("Hourly study saved, but Telegram delivery failed: "+e.message);}
+  try{localStorage.setItem(sentKey,"sent");}catch(e){}
+  log("Twice-daily Telegram research summary sent.");
+ }catch(e){log("Telegram summary delivery failed: "+e.message);}
  finally{predictionTelegramPending=false;}
 }
 let predictionGenerationPending=false;
@@ -686,18 +698,9 @@ function adaptiveCapacity(direction,f){
  return capacity;
 }
 async function sendJourneyTelegramAlert(type,j){
- if(type!=="journey_start"||!j||j.startAlertSent||j.startAlertPending)return;
- j.startAlertPending=true;saveState();
- try{
-  const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-   type:"journey_start",symbol:$("symbol").value.toUpperCase(),timeframe:$("interval").value,
-   direction:j.direction===1?"Demand to supply":"Supply to demand",price:j.startPrice
-  })});
-  let result={};try{result=await response.json();}catch(e){}
-  if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
-  j.startAlertSent=true;log("Telegram alert sent: John started a new journey.");
- }catch(e){log("Journey-start Telegram alert failed: "+e.message);}
- finally{j.startAlertPending=false;saveState();}
+ // Individual journey events are intentionally silent; Telegram is reserved
+ // for the two scheduled daily research summaries.
+ return;
 }
 function startJourney(direction,z,lockedCapacity){
  const target=direction===1?z.s:z.d;
@@ -1017,7 +1020,7 @@ async function load(){
   state.price=state.candles.at(-1).c;
   $("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;
   updateChartPageInfo();setStatus(true,"Chart loaded · live collectors starting");draw();evaluate();
-  connect(sym,interval);connectBackground(sym);loadGlobalSnapshots();generatePrediction(true);
+  connect(sym,interval);connectBackground(sym);loadGlobalSnapshots();
   const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
   // Depth is supplemental: render the chart and state first, then update depth asynchronously.
   fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20")
@@ -1104,5 +1107,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);setInterval(renderDataSources,10000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(loadGlobalSnapshots,120000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
