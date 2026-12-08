@@ -705,14 +705,18 @@ async function sendJourneyTelegramAlert(type,j){
  // for the two scheduled daily research summaries.
  return;
 }
-function startJourney(direction,z,lockedCapacity){
+function startJourney(direction,z,lockedCapacity,seedBag=null){
  const target=direction===1?z.s:z.d;
  const fallback=state.price*(direction===1?1.005:0.995);
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
+ const locked=Math.max(0,lockedCapacity||0);
+ const seededRaw=seedBag?Math.max(0,Number(seedBag.raw)||Number(seedBag.occupancy)||0):0;
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
  state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false};
- state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
- log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
+ // When the separately collected next bag is promoted, carry its full contents
+ // into the new journey instead of silently resetting the bag to zero.
+ state.rawBag=seedBag?seededRaw:0;state.bag=locked>0?clamp(state.rawBag,0,locked):0;state.journeyHandled=state.rawBag;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=locked;state.capacityLocked=state.capacity>0;
+ log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey."+(seedBag?" The fully collected next bag was carried into the new journey.":""));
  sendJourneyTelegramAlert("journey_start",state.journey);
 }
 function journeyProgress(){
@@ -916,7 +920,7 @@ function evaluate(){
  $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · new bag is separate":"Fresh opposing-side capacity unavailable";
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
  if(nb&&nb.capacity>0&&nb.occupancy>=nb.capacity*.999&&reversalConfirmed){
-  if(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction){const nd=nb.direction,nc=nb.capacity;state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc);log("Next journey started: new bag is 100% collected and higher-to-lower timeframe evidence agrees.");}
+  if(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction){const nd=nb.direction,nc=nb.capacity,completedNextBag={...nb};state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc,completedNextBag);log("Next journey started: new bag is 100% collected and higher-to-lower timeframe evidence agrees.");}
   else $("nextbagremaining").textContent="100% collected · waiting for higher-timeframe agreement";
  }
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
