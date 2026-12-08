@@ -33,7 +33,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <h2>John — automatic state</h2>
  <div class="metrics">
   <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
-  <div class="metric"><span>Adaptive bag capacity (multi-venue CEX depth)</span><b id="capacity">—</b><small id="depthstatus">Loading order-book depth…</small></div>
+  <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
   <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
   <div class="metric"><span>Journey progress (price + time)</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
@@ -59,11 +59,11 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John's bag uses observable trades and order-book depth from Binance, Bybit and OKX when available. DEX pool liquidity remains a separate reference and is not added to CEX order-book capacity. Coverage is partial, not every crypto order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. Adaptive capacity uses the average visible opposing-side notional depth from available Binance, Bybit and OKX order books, gently adjusted by recent trading activity. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated once from the average visible opposing-side notional depth available from Binance, Bybit and OKX, with a modest activity adjustment. That capacity is then locked for the entire journey and is not recalculated while John travels. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),ws:[],reconnectTimer:null};
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,ws:[],reconnectTimer:null};
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
 const venueState={bybit:null,okx:null,dex:null,bybitBook:null,okxBook:null};
@@ -114,13 +114,13 @@ function adaptiveCapacity(direction,f){
  const activityRatio=(f.buy+f.sell)/Math.max(avgDepth,1);
  return avgDepth*clamp(0.85+activityRatio*0.15,0.75,1.5);
 }
-function startJourney(direction,z){
+function startJourney(direction,z,lockedCapacity){
  const target=direction===1?z.s:z.d;
  const fallback=state.price*(direction===1?1.005:0.995);
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
  state.journey={startPrice:state.price,startedAt:Date.now(),direction,targetPrice};
- state.rawBag=0;state.bag=0;state.processedTradeIds=new Set();
+ state.rawBag=0;state.bag=0;state.processedTradeIds=new Set();state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
 }
 function journeyProgress(){
@@ -136,9 +136,9 @@ function evaluate(){
  const z=zoneLevels();if(!z)return;
  const f=flow(),d=depth(),pressure=.65*f.ratio+.35*d.ratio;
  const direction=pressure>.53?1:pressure<.47?-1:(state.candles.at(-1).c>=state.candles.at(-1).o?1:-1);
- if(!state.journey)startJourney(direction,z);
- const j=state.journey,freshCapacity=adaptiveCapacity(j.direction,f);
- if(freshCapacity>0)state.capacity=Math.max(state.bag,freshCapacity);
+ if(!state.journey&&state.globalSnapshotsReady){const initialCapacity=adaptiveCapacity(direction,f);if(initialCapacity>0)startJourney(direction,z,initialCapacity);}
+ if(!state.journey)return;
+ const j=state.journey;
  for(const t of state.trades){
   if(!state.processedTradeIds.has(t.id)){
    if((j.direction===1&&t.buy)||(j.direction===-1&&!t.buy))state.rawBag+=t.p*t.q;
@@ -156,8 +156,9 @@ function evaluate(){
  else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="Both the bag capacity and destination condition have been met. This is only a watch condition, not confirmation of a reversal.";mode="DESTINATION · BAG FULL";}
  else if(reached){action="John reached the "+state.target+" zone before filling his bag";reason="The destination was reached, but the bag did not fill. The full-bag reversal condition is not met.";mode="DESTINATION · BAG NOT FULL";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
- $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmt(state.capacity);
- $("depthstatus").textContent=state.capacity>0?"Adaptive estimate · "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" CEX books":"Waiting for CEX order-book depth";
+ $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);
+ $("capacitylabel").textContent=j.direction===1?"Sellers’ Market Capacity (locked)":"Buyers’ Market Capacity (locked)";
+ $("depthstatus").textContent=state.capacityLocked?"Fixed for this journey · calculated from "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" available CEX books":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
  $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% of capacity · raw qualifying flow "+fmt(state.rawBag):"Waiting for visible depth";
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
@@ -191,6 +192,7 @@ async function loadCexSnapshots(){
  venueState.okxBook=out[3].status==="fulfilled"&&out[3].value.code==="0"&&out[3].value.data?.[0]?{bids:out[3].value.data[0].bids||[],asks:out[3].value.data[0].asks||[]}:null;
  venueState.bybit=out[0].status==="fulfilled"&&out[0].value.retCode===0?out[0].value.result.list?.[0]:null;
  venueState.okx=out[1].status==="fulfilled"&&out[1].value.code==="0"?out[1].value.data?.[0]:null;
+ state.globalSnapshotsReady=true;
  const count=1+(venueState.bybit?1:0)+(venueState.okx?1:0);
  $("cexvenues").textContent=count+" / 3";
  $("cexstatus").textContent="Binance live · Bybit "+(venueState.bybit?"available":"unavailable")+" · OKX "+(venueState.okx?"available":"unavailable");
@@ -205,7 +207,7 @@ async function loadDexSnapshot(){
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
- closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.processedTradeIds=new Set();venueState.bybitBook=null;venueState.okxBook=null;
+ closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.processedTradeIds=new Set();state.capacityLocked=false;state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
  const sym=$("symbol").value.toLowerCase(),interval=$("interval").value;setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=150");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;
