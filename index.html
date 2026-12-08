@@ -307,34 +307,47 @@ let predictionTelegramPending=false;
 async function sendPredictionTelegramAlert(p){
  if(!p||predictionTelegramPending)return;
  const sentKey=STORAGE_KEY+":telegram-prediction:"+p.id;
- try{if(localStorage.getItem(sentKey)==="sent")return;}catch(e){}
+ const cadenceKey=STORAGE_KEY+":telegram-last-sent:"+p.symbol;
+ try{if(localStorage.getItem(sentKey)==="sent")return;const previous=Number(localStorage.getItem(cadenceKey))||0;if(Date.now()-previous<1800000)return;}catch(e){}
  predictionTelegramPending=true;
  try{
   const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
    type:"prediction",symbol:p.symbol,timeframe:p.interval,
    bias:p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed conditions",
-   zone:p.zone,price:p.price,bag:p.bag,evidence:p.why,thesis:p.thesis,alignment:p.alignment
+   zone:p.zone,price:p.price,bag:p.bag,evidence:p.why,thesis:p.thesis,alignment:p.alignment,
+   topDown:p.topDown?.summary||"Unavailable",reversalStatus:p.reversalStatus,
+   nextBag:p.nextBag?("Capacity "+fmtUSD(p.nextBag.capacity)+" · collected "+fmtUSD(p.nextBag.occupancy)):"Not started",
+   entryStudy:p.regions?regionText(p.regions.entry):"Not assigned",
+   targetStudy:p.regions?regionText(p.regions.target):"Not assigned",
+   invalidationStudy:p.regions?regionText(p.regions.invalidation):"Not assigned"
   })});
   let result={};try{result=await response.json();}catch(e){}
   if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
   try{localStorage.setItem(sentKey,"sent");localStorage.setItem(cadenceKey,String(Date.now()));}catch(e){}
-  log("Automatic prediction sent to Telegram.");
- }catch(e){log("Prediction saved, but Telegram delivery failed: "+e.message+". A later reading will retry only for its own alert.");}
+  log("Automatic 30-minute multi-timeframe reading sent to Telegram.");
+ }catch(e){log("Prediction saved, but Telegram delivery failed: "+e.message);}
  finally{predictionTelegramPending=false;}
 }
-function generatePrediction(force=false){
- if(!force&&Date.now()-lastPredictionAt<600000)return;
- const p=makeMarketPrediction();
- if(!p){
-  const msg="Not enough completed candles or indicator history yet. Try a shorter timeframe, or wait for more data.";
-  const status=$("predictionPageStatus");if(status)status.textContent=msg;
-  log("Prediction not ready: "+msg);
-  return;
- }
- lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
- selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
- log("New 30-minute educational multi-timeframe reading recorded: "+p.zone+".");
- sendPredictionTelegramAlert(p);
+let predictionGenerationPending=false;
+async function generatePrediction(force=false){
+ if(predictionGenerationPending)return;
+ if(!force&&Date.now()-lastPredictionAt<1800000)return;
+ predictionGenerationPending=true;
+ try{
+  let topDown;
+  try{topDown=await readTopDownTimeframes();latestTopDownAnalysis=topDown;}
+  catch(e){topDown={ready:false,direction:0,summary:"Top-down feeds unavailable: "+e.message,frames:[]};latestTopDownAnalysis=topDown;}
+  const p=await makeMarketPrediction(topDown);
+  if(!p){
+   const msg="Not enough completed candles or top-down timeframe history yet. Wait for the feeds to load and enough closed candles.";
+   const status=$("predictionPageStatus");if(status)status.textContent=msg;
+   log("Prediction not ready: "+msg);return;
+  }
+  lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
+  selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
+  log("New 30-minute educational multi-timeframe reading recorded: "+p.zone+".");
+  sendPredictionTelegramAlert(p);
+ }finally{predictionGenerationPending=false;}
 }
 function formatEta(ms){
  if(!Number.isFinite(ms)||ms<=0)return "Not enough history";
@@ -513,7 +526,7 @@ function evaluate(){
   for(const t of state.trades){
    if(t.t>=nb.startedAt&&!state.nextBagTradeIds.has(t.id)){
     const qualifies=(nb.direction===1&&t.buy)||(nb.direction===-1&&!t.buy);
-    if(qualifies){nb.raw+=t.p*t.q;nb.occupancy=Math.min(nb.raw,nb.capacity||0);}
+    if(qualifies){nb.raw+=t.p*t.q;}nb.occupancy=nb.capacity>0?Math.min(nb.raw,nb.capacity):0;
     state.nextBagTradeIds.add(t.id);
    }
   }
