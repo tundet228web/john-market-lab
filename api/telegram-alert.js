@@ -19,7 +19,7 @@ export default async function handler(req, res) {
 
   const body = req.body || {};
   const type = body.type;
-  if (!["capacity", "complete"].includes(type)) {
+  if (!["capacity", "complete", "prediction"].includes(type)) {
     return res.status(400).json({ error: "Invalid alert type" });
   }
 
@@ -27,30 +27,52 @@ export default async function handler(req, res) {
   const timeframe = String(body.timeframe || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8);
   const direction = body.direction === "Demand to supply" ? body.direction :
     body.direction === "Supply to demand" ? body.direction : "Not specified";
-  const capacity = Number(body.capacity);
-  const occupancy = Number(body.occupancy);
-  if (!symbol || !Number.isFinite(capacity) || capacity <= 0 ||
-      !Number.isFinite(occupancy) || occupancy < 0) {
-    return res.status(400).json({ error: "Invalid journey details" });
+  let message = "";
+  if (type === "prediction") {
+    const clean = (value, max = 500) => String(value || "").replace(/[<>]/g, "").slice(0, max);
+    const bias = clean(body.bias, 60) || "Mixed conditions";
+    const zone = clean(body.zone, 80) || "No clear destination";
+    const price = Number(body.price);
+    message = [
+      "📊 JOHN'S MARKET LAB — NEW AUTOMATIC SCENARIO",
+      "",
+      "Market: " + symbol,
+      "Timeframe: " + (timeframe || "—"),
+      "Conditions: " + bias,
+      "Destination zone: " + zone,
+      "Estimated zone price: " + (Number.isFinite(price) && price > 0 ? price.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "No estimate"),
+      "John's bag: " + clean(body.bag, 80),
+      "",
+      "Evidence: " + clean(body.evidence, 700),
+      "Scenario: " + clean(body.thesis, 500),
+      "Alignment: " + clean(body.alignment, 300),
+      "",
+      "Automatically generated educational observation only — uncertain, not a trading instruction."
+    ].join("\n");
+  } else {
+    const capacity = Number(body.capacity);
+    const occupancy = Number(body.occupancy);
+    if (!symbol || !Number.isFinite(capacity) || capacity <= 0 ||
+        !Number.isFinite(occupancy) || occupancy < 0) {
+      return res.status(400).json({ error: "Invalid journey details" });
+    }
+    const title = type === "capacity"
+      ? "👜 JOHN'S MARKET LAB — BAG CAPACITY REACHED"
+      : "✅ JOHN'S MARKET LAB — JOURNEY COMPLETED";
+    const detail = type === "capacity"
+      ? "The simulated bag has reached 100% capacity. John may still be travelling to the destination."
+      : "The simulated bag is at 100% capacity and John has reached the destination.";
+    message = [
+      title, detail, "",
+      "Market: " + symbol,
+      "Chart timeframe: " + (timeframe || "—"),
+      "Journey: " + direction,
+      "Bag occupancy: " + Math.min(100, occupancy / capacity * 100).toFixed(1) + "%",
+      "",
+      "Educational simulation alert only — not a trading instruction."
+    ].join("\n");
   }
-
-  const title = type === "capacity"
-    ? "👜 JOHN'S MARKET LAB — BAG CAPACITY REACHED"
-    : "✅ JOHN'S MARKET LAB — JOURNEY COMPLETED";
-  const detail = type === "capacity"
-    ? "The simulated bag has reached 100% capacity. John may still be travelling to the destination."
-    : "The simulated bag is at 100% capacity and John has reached the destination.";
-  const message = [
-    title,
-    detail,
-    "",
-    "Market: " + symbol,
-    "Chart timeframe: " + (timeframe || "—"),
-    "Journey: " + direction,
-    "Bag occupancy: " + Math.min(100, occupancy / capacity * 100).toFixed(1) + "%",
-    "",
-    "Educational simulation alert only — not a trading instruction."
-  ].join("\n");
+  if (!symbol) return res.status(400).json({ error: "Invalid market symbol" });
 
   try {
     const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
