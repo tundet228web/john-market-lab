@@ -206,10 +206,16 @@ function evaluate(){
    state.processedTradeIds.add(t.id);
   }
  }
- const progress=journeyProgress(),capacityProgress=state.capacity>0?clamp(state.journeyHandled/state.capacity,0,1):0;
- const full=state.capacity>0&&state.bag>=state.capacity*.999;
+ const progress=journeyProgress();
+ // Collection volume is raw evidence, not permission to fill the bag instantly.
+ // Occupancy is paced by confirmed journey progress so trade bursts cannot exhaust
+ // the bag while John is still far from the destination.
  const closed=closedCandles(),lastClosed=closed.at(-1);
  const reached=!!lastClosed&&(j.direction===1?lastClosed.c>=j.targetPrice:lastClosed.c<=j.targetPrice);
+ const distanceLimitedCapacity=state.capacity*progress.distance;
+ state.bag=clamp(Math.min(state.rawBag,distanceLimitedCapacity),0,state.capacity);
+ const capacityProgress=state.capacity>0?clamp(state.bag/state.capacity,0,1):0;
+ const full=state.capacity>0&&reached&&state.bag>=state.capacity*.999;
  if(full)sendJourneyTelegramAlert("capacity",j);
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
  let reason="Capacity adapts to available visible CEX depth and recent trading activity. Destination confirmation uses a fully closed candle on the selected timeframe; a live intrabar price touch does not count. Journey progress is measured by price distance, not an arbitrary 10-minute timer.";
