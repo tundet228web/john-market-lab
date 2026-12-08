@@ -218,6 +218,7 @@ function renderDataSources(){for(const key of ["candles","trades","depth","bybit
 const STORAGE_KEY="johnMarketLab:markets:v1";
 let chartZoom=1;
 let chartPan=0; // number of candles shifted back from the latest candle
+let chartOriginalSection=null,chartOriginalLegend=null;
 let predictionHistory=[];
 let selectedPrediction=null;
 let chartScenarioLevels=null;
@@ -908,9 +909,10 @@ function redrawExpandedChart(){
 function openChartPage(){
  const chartSection=$("chart").closest("section");
  const wrap=document.querySelector(".chartwrap");
+ if(!chartSection||!wrap)return;
  const legend=chartSection.querySelector(".legend");
- if(!wrap)return;
- $("dashboardPage").style.display="none";$("predictionPage").style.display="none";
+ chartOriginalSection=chartSection;chartOriginalLegend=legend;
+ $("dashboardPage").style.display="none";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";
  $("chartPage").classList.add("active");
  $("chartPageStage").appendChild(wrap);
  if(legend)$("chartPageStage").appendChild(legend);
@@ -919,13 +921,14 @@ function openChartPage(){
  redrawExpandedChart();
 }
 function closeChartPage(){
- const chartSection=$("chart").closest("section");
+ const chartSection=chartOriginalSection;
  const wrap=document.querySelector(".chartwrap");
  $("chartPage").classList.remove("active");
- const legend=$("chartPageStage").querySelector(".legend");
- if(legend)chartSection.appendChild(legend);
- if(wrap)chartSection.insertBefore(wrap,legend||null);
- $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";
+ const legend=chartOriginalLegend;
+ if(chartSection&&legend&&legend.parentNode===$("chartPageStage"))chartSection.appendChild(legend);
+ if(chartSection&&wrap)chartSection.insertBefore(wrap,legend||null);
+ chartOriginalSection=null;chartOriginalLegend=null;
+ $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";
  $("chartfull").textContent="Expand chart";
  requestAnimationFrame(()=>draw());
 }
