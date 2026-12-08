@@ -76,7 +76,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
  <div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
- <div class="decision"><span class="pill">UNFINISHED INVENTORY & POSSIBLE INDUCEMENT · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New aligned activity since test</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Continuation evidence</span><b id="inventorycontinuation">Waiting</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">A rejected order-block test does not empty the bag or prove a reversal. John will preserve remaining inventory and watch for renewed activity and a confirmed continuation break.</div></div>
+ <div class="decision"><span class="pill">UNFINISHED INVENTORY & POSSIBLE INDUCEMENT · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New aligned activity since test</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Continuation evidence</span><b id="inventorycontinuation">Waiting</b></div></div><div class="metrics" style="margin-top:10px"><div class="metric"><span>Liquidity evidence</span><b id="inventoryliquidity">Not observed</b></div><div class="metric"><span>Change-of-character evidence</span><b id="inventorychoch">Not observed</b></div><div class="metric"><span>Possible inducement evidence</span><b id="inventoryinducement">Not observed</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">A rejected order-block test does not empty the bag or prove a reversal. John will preserve remaining inventory and watch for renewed activity and a confirmed continuation break.</div></div>
  <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
@@ -222,13 +222,38 @@ function updateUnfinishedInventoryTest(j,closed){
   }
  }
  const activity=test?Math.max(0,state.rawBag-(Number(test.rawAtTouch)||0)):0;
+ let liquidityEvidence="Not observed",chochEvidence="Not observed",inducementEvidence="Not observed";
+ if(test&&test.touchedAt){
+  const after=closed.filter(c=>c.t>test.touchedAt),recent=after.slice(-8),prior=closed.filter(c=>c.t<=test.touchedAt).slice(-11,-1);
+  if(recent.length&&prior.length>=5){
+   const last=recent.at(-1),priorHigh=Math.max(...prior.map(c=>c.h)),priorLow=Math.min(...prior.map(c=>c.l));
+   const sweptHigh=last.h>priorHigh&&last.c<priorHigh,sweptLow=last.l<priorLow&&last.c>priorLow;
+   if((j.direction===1&&sweptHigh)||(j.direction===-1&&sweptLow))liquidityEvidence="Possible sweep + reclaim";
+   const structure=recent.slice(-6,-1);
+   if(structure.length>=3){
+    const bearishBreak=last.c<Math.min(...structure.map(c=>c.l)),bullishBreak=last.c>Math.max(...structure.map(c=>c.h));
+    if((j.direction===1&&bearishBreak)||(j.direction===-1&&bullishBreak))chochEvidence="Opposing structure break";
+   }
+  }
+  const elapsed=Math.max(60000,Date.now()-test.touchedAt),windowStart=Date.now()-elapsed;
+  const afterTrades=state.trades.filter(t=>t.t>=test.touchedAt&&t.t<=Date.now());
+  const beforeTrades=state.trades.filter(t=>t.t>=windowStart-elapsed&&t.t<test.touchedAt);
+  const destinationFlow=t=>j.direction===1?!t.buy:t.buy;
+  const afterNotional=afterTrades.filter(destinationFlow).reduce((a,t)=>a+t.p*t.q,0);
+  const beforeNotional=beforeTrades.filter(destinationFlow).reduce((a,t)=>a+t.p*t.q,0);
+  const afterCount=afterTrades.filter(destinationFlow).length;
+  if(afterCount>=3&&afterNotional>Math.max(beforeNotional*1.5,0))inducementEvidence="Increased destination-side activity";
+ }
+ $("inventoryliquidity").textContent=liquidityEvidence;
+ $("inventorychoch").textContent=chochEvidence;
+ $("inventoryinducement").textContent=inducementEvidence;
  $("inventoryteststatus").textContent=test?(test.status||"ORDER BLOCK TESTED · BAG INCOMPLETE"):"Not tested";
  $("inventoryremaining").textContent=fmtUSD(remaining)+" · "+(state.capacity?(remaining/state.capacity*100).toFixed(1)+"% of capacity":"");
  $("inventoryactivity").textContent=test?fmtUSD(activity):"—";
  $("inventorycontinuation").textContent=test&&test.status&&test.status.includes("CONTINUATION")?"Confirmed on selected timeframe":test?"Not confirmed":"Waiting for order-block test";
  $("inventorydetail").textContent=test
-  ?"Order-block zone "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested. "+(test.status&&test.status.includes("CONTINUATION")?"A later completed candle broke recent structure in John's original direction. This supports a continuation scenario, not proof of inducement. ":"The test remains incomplete. ")+"Remaining inventory is preserved; new aligned executed-trade notional since the test is "+fmtUSD(activity)+"."
-  :"No qualifying order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A future return may attract activity, but the model must verify it from observed trades rather than assume it.";
+  ?"Order-block zone "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested while "+(j.direction===1?"John was heading to supply (S), where seller-side inducement may be relevant. ":"John was heading to demand (D), where buyer-side inducement may be relevant. ")+(test.status&&test.status.includes("CONTINUATION")?"A later completed candle supports continuation in John's original direction. ":"The bag remains incomplete. ")+"Evidence is tracked separately: liquidity = "+liquidityEvidence+"; CHoCH = "+chochEvidence+"; inducement = "+inducementEvidence+". These are pattern flags, not proof that unfinished inventory caused the move. Remaining inventory is preserved at "+fmtUSD(remaining)+"."
+  :"No qualifying order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A later D/S-zone test will be assessed for a possible liquidity sweep, opposing structure break, or increased destination-side activity; none is assumed in advance.";
 }
 function windowSwingClass(w,direction){
  if(w.length<8)return "weak";
