@@ -1085,7 +1085,7 @@ async function load(){
   state.price=state.candles.at(-1).c;
   $("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;
   updateChartPageInfo();setStatus(true,"Chart loaded · live collectors starting");draw();evaluate();
-  connect(sym,interval);connectBackground(sym);
+  connect(sym,interval);connectBackground(sym);loadGlobalSnapshots();
   const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
   // Depth is supplemental: render the chart and state first, then update depth asynchronously.
   fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20")
