@@ -76,6 +76,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
  <div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
+ <div class="decision"><span class="pill">UNFINISHED INVENTORY & POSSIBLE INDUCEMENT · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New aligned activity since test</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Continuation evidence</span><b id="inventorycontinuation">Waiting</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">A rejected order-block test does not empty the bag or prove a reversal. John will preserve remaining inventory and watch for renewed activity and a confirmed continuation break.</div></div>
  <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
@@ -155,11 +156,11 @@ let chartScenarioLevels=null;
 let swingOrderBlockLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
-function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,inventoryTest:state.inventoryTest,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
-function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
-function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
+function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.inventoryTest=d.inventoryTest||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
 function restoreState(){try{let store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(!Object.keys(store).length){const legacy=JSON.parse(localStorage.getItem("johnMarketLab:v2")||"null");if(legacy&&legacy.marketKey){store[legacy.marketKey]=legacy;store.selectedSymbol=legacy.symbol;store.selectedInterval=legacy.interval;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}}if(store.selectedSymbol)$("symbol").value=store.selectedSymbol;if(store.selectedInterval)$("interval").value=store.selectedInterval;state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;restoreMarketState(state.marketKey);}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
@@ -193,6 +194,39 @@ function swingStructureAnalysis(direction,candles=closedCandles()){
  const retracement=denominator>0?(direction===1?(event.extreme-now)/denominator:(now-event.extreme)/denominator)*100:null;
  return {...event,classification:event.strong?"STRONG BOS":"WEAK BOS",retracement:Number.isFinite(retracement)?clamp(retracement,0,200):null,
  detail:(event.strong?"A completed candle broke confirmed structure with meaningful displacement.":"A structure break occurred, but displacement did not meet the strong-swing threshold.")+" Retracement is measured from the post-break extreme toward the last opposing candle (the order-block study zone)."};
+}
+function updateUnfinishedInventoryTest(j,closed){
+ const remaining=Math.max(0,state.capacity-state.bag),incomplete=state.capacity>0&&state.bag<state.capacity*.999;
+ let test=state.inventoryTest;
+ const swing=swingStructureAnalysis(j.direction,closed);
+ if(!incomplete){$("inventoryteststatus").textContent="No unfinished inventory";$("inventoryremaining").textContent=fmtUSD(remaining);$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Not applicable";$("inventorydetail").textContent="The current bag is full or no locked capacity is available. An order-block test is only tracked while inventory remains.";return;}
+ if(swing&&swing.ob&&closed.length){
+  const last=closed.at(-1),touched=last.l<=swing.ob.high&&last.h>=swing.ob.low;
+  const sameZone=!test||Math.abs(test.zoneLow-swing.ob.low)/Math.max(1,swing.ob.low)>.0005||Math.abs(test.zoneHigh-swing.ob.high)/Math.max(1,swing.ob.high)>.0005;
+  if(touched&&(!test||sameZone)){
+   test={zoneLow:swing.ob.low,zoneHigh:swing.ob.high,touchedAt:last.t,status:"ORDER BLOCK TESTED · BAG INCOMPLETE",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:swing.breakLevel,createdAt:Date.now()};
+   state.inventoryTest=test;
+   log("Order-block study zone tested while the bag was incomplete. Remaining inventory is preserved; no reversal or completion is assumed.");
+  }
+ }
+ if(test&&test.touchedAt){
+  const later=closed.filter(c=>c.t>test.touchedAt),last=later.at(-1);
+  if(last&&later.length>=2){
+   const prior=later.slice(-6,-1),breaks=prior.length>=3&&(j.direction===1?last.c>Math.max(...prior.map(c=>c.h)):last.c<Math.min(...prior.map(c=>c.l)));
+   if(breaks&&test.status!=="CONTINUATION CONFIRMED · INVENTORY UNFINISHED"){
+    test.status="CONTINUATION CONFIRMED · INVENTORY UNFINISHED";test.continuationAt=last.t;
+    log("A completed-candle structure break supports continuation in the original direction. Remaining inventory has not been cleared.");
+   }
+  }
+ }
+ const activity=test?Math.max(0,state.rawBag-(Number(test.rawAtTouch)||0)):0;
+ $("inventoryteststatus").textContent=test?(test.status||"ORDER BLOCK TESTED · BAG INCOMPLETE"):"Not tested";
+ $("inventoryremaining").textContent=fmtUSD(remaining)+" · "+(state.capacity?(remaining/state.capacity*100).toFixed(1)+"% of capacity":"");
+ $("inventoryactivity").textContent=test?fmtUSD(activity):"—";
+ $("inventorycontinuation").textContent=test&&test.status&&test.status.includes("CONTINUATION")?"Confirmed on selected timeframe":test?"Not confirmed":"Waiting for order-block test";
+ $("inventorydetail").textContent=test
+  ?"Order-block zone "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested. "+(test.status&&test.status.includes("CONTINUATION")?"A later completed candle broke recent structure in John's original direction. This supports a continuation scenario, not proof of inducement. ":"The test remains incomplete. ")+"Remaining inventory is preserved; new aligned executed-trade notional since the test is "+fmtUSD(activity)+"."
+  :"No qualifying order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A future return may attract activity, but the model must verify it from observed trades rather than assume it.";
 }
 function windowSwingClass(w,direction){
  if(w.length<8)return "weak";
@@ -524,7 +558,7 @@ function startJourney(direction,z,lockedCapacity){
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
  state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false};
- state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
+ state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
 }
 function journeyProgress(){
@@ -562,6 +596,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("demand").textContent=z?fmt(z.d):"—";
  $("supply").textContent=z?fmt(z.s):"—";
  $("previousjourneystatus").textContent="No active journey";
+ $("inventoryteststatus").textContent=state.inventoryTest?.status||"No active journey";$("inventoryremaining").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Waiting";$("inventorydetail").textContent=state.inventoryTest?"Saved unfinished-inventory observation is retained for this market and timeframe.":"John will monitor unfinished inventory after an order-block test during an active journey.";
  const nb=state.nextBag;
  $("reversalstatus").textContent=nb?(nb.status||"OBSERVING"):"Not assessed";
  $("reversalreason").textContent=nb?"The previous journey has completed. Reversal is checked separately from collection and must be confirmed by completed-candle structure and timeframe evidence.":"A reversal cannot be assessed until a previous journey has completed.";
@@ -610,6 +645,7 @@ function evaluate(){
   nb.occupancy=nb.capacity>0?Math.min(nb.raw,nb.capacity):0;
  }
  const progress=journeyProgress();
+ updateUnfinishedInventoryTest(j,closedCandles());
  // Historical replay calibrates locked capacity; only qualifying live trades
  // observed after this journey began are added to the current bag.
  // Price distance does not throttle or fabricate collection.
