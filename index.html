@@ -32,7 +32,8 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 <aside class="panel">
  <h2>John — automatic state</h2>
  <div class="metrics">
-  <div class="metric"><span>Estimated bag fullness</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div></div>
+  <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Capacity is estimated from visible opposing liquidity.</small></div>
+  <div class="metric"><span>Bag capacity (visible zone-side liquidity)</span><b id="capacity">—</b></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
@@ -47,11 +48,11 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  </div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> demand and supply are estimated from recent swing lows/highs; buying/selling pressure combines recent taker flow and visible top-20 order-book depth. John’s bag estimate rises or falls with directional pressure and is capped at 100%. At a possible zone sweep, the model uses bag fullness, pressure and estimated zone strength to choose “reverse” or “continue”. These are experimental rules inspired by your analogy—not a proven description of all market participants. Binance data covers Binance only, not the entire crypto market. Public data is delayed/limited by network and exchange availability. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> demand and supply are estimated from recent swing lows/highs; buying/selling pressure combines recent taker flow and visible top-20 order-book depth. John collects the notional value of executed trades in his travel direction. Bag capacity is estimated from visible opposing-side order-book depth; once full, the bag cannot exceed capacity and the model waits for the target strong zone before showing reversal watch. These are experimental rules inspired by your analogy—not a proven description of all market participants. Binance data covers Binance only, not the entire crypto market. Public data is delayed/limited by network and exchange availability. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:50,bias:1,lastAction:'',lastSweep:0,ws:[],timer:null};
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,capacity:0,bias:1,target:"supply",full:false,fullAtZone:false,lastSweep:0,ws:[],timer:null};
 const fmt=n=>n>=1000?n.toLocaleString(undefined,{maximumFractionDigits:2}):n.toPrecision(6);
 function log(msg){const d=document.createElement('div');d.innerHTML='<time>'+new Date().toLocaleTimeString()+'</time>'+msg;$('log').prepend(d);while($('log').children.length>35)$('log').lastChild.remove()}
 function setStatus(ok,msg){$('dot').className='dot'+(ok?' on':'');$('connection').textContent=msg}
@@ -65,24 +66,74 @@ const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle='#69a7ff';ctx.
 c.forEach((v,i)=>{let xx=x(i),up=v.c>=v.o,col=up?'#24d69a':'#ff647c';ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();let top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top))});
 if(state.price){ctx.strokeStyle='#fff';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(state.price));ctx.lineTo(w-55,y(state.price));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#fff';ctx.fillText(fmt(state.price),w-52,y(state.price)-5)}
 }
-function evaluate(){if(state.candles.length<10)return;const z=zoneLevels(),f=flow(),d=depth(),c=state.candles.at(-1),prev=state.candles.at(-2);const tradePressure=f.ratio,bookPressure=d.ratio;const pressure=.65*tradePressure+.35*bookPressure;const signed=pressure-.5;state.bag=Math.max(0,Math.min(100,state.bag+signed*9));if(Math.abs(signed)>.025)state.bias=signed>0?1:-1;
-let action='John is collecting order-flow information';let reason='No clear zone sweep yet. Bag fullness updates automatically from live taker flow and visible depth.';let mode='COLLECTING';
-if(z){const sweptHigh=c.h>z.recentHigh*1.00015&&c.c<z.recentHigh;const sweptLow=c.l<z.recentLow*.99985&&c.c>z.recentLow;const nearDemand=state.price<=z.d*1.003,nearSupply=state.price>=z.s*.997;
-const supplyStrength=Math.min(100,30+state.candles.slice(-30).filter(x=>Math.abs(x.h-z.s)/z.s<.002).length*12);
-const demandStrength=Math.min(100,30+state.candles.slice(-30).filter(x=>Math.abs(x.l-z.d)/z.d<.002).length*12);
-if((sweptHigh||sweptLow)&&Date.now()-state.lastSweep>12000){state.lastSweep=Date.now();if(state.bag>=70){action=sweptHigh?'Possible high sweep: John reverses downward':'Possible low sweep: John reverses upward';reason='Estimated bag is '+state.bag.toFixed(0)+'%, above the model’s full-bag threshold. Sweep detected; reversal is the model outcome.';mode='REVERSAL';state.bias=sweptHigh?-1:1;log('<b>'+action+'</b> · bag '+state.bag.toFixed(0)+'%');}else{action=sweptHigh?'High swept: John continues upward':'Low swept: John continues downward';reason='Estimated bag is '+state.bag.toFixed(0)+'%, below the full-bag threshold. The model allows continuation through the zone.';mode='CONTINUATION';state.bias=sweptHigh?1:-1;log('<b>'+action+'</b> · bag '+state.bag.toFixed(0)+'%');}}
-else if(nearDemand&&pressure>.56){action='Buying pressure supports demand';reason='Taker buys and bid depth are stronger. Estimated demand strength: '+demandStrength+'%.';mode='BULLISH PRESSURE'}
-else if(nearSupply&&pressure<.44){action='Selling pressure supports supply';reason='Taker sells and ask depth are stronger. Estimated supply strength: '+supplyStrength+'%.';mode='BEARISH PRESSURE'}
-else if(pressure>.58){action='John is leaning toward buyers';reason='Buy-side flow is currently stronger; the model favours upward continuation unless a strong supply response appears.';mode='BUYERS STRONG'}
-else if(pressure<.42){action='John is leaning toward sellers';reason='Sell-side flow is currently stronger; the model favours downward continuation unless a strong demand response appears.';mode='SELLERS STRONG'}
-}
-$('bag').textContent=state.bag.toFixed(0)+'%';$('bagbar').style.width=state.bag+'%';$('pressure').textContent=pressure>.54?'BUYERS':pressure<.46?'SELLERS':'BALANCED';$('pressdetail').textContent='Taker flow '+(f.ratio*100).toFixed(0)+'% buy · depth '+(d.ratio*100).toFixed(0)+'% bids';$('demand').textContent=z?fmt(z.d):'—';$('supply').textContent=z?fmt(z.s):'—';$('buyvol').textContent=fmt(f.buy);$('sellvol').textContent=fmt(f.sell);$('bids').textContent=fmt(d.b);$('asks').textContent=fmt(d.a);$('mode').textContent=mode;$('action').textContent=action;$('reason').textContent=reason;draw();
+function evaluate(){
+ if(state.candles.length<10)return;
+ const z=zoneLevels(),f=flow(),d=depth(),c=state.candles.at(-1);
+ const pressure=.65*f.ratio+.35*d.ratio;
+ const newBias=pressure>=.5?1:-1;
+ const desiredTarget=newBias===1?'supply':'demand';
+ // Capacity is the visible opposing-side book liquidity proxy, recalculated from live depth.
+ const visibleCapacity=desiredTarget==='supply'?d.a:d.b;
+ if(!state.capacity || desiredTarget!==state.target){
+   state.target=desiredTarget;
+   state.capacity=Math.max(visibleCapacity,1);
+   state.bag=0;state.full=false;state.fullAtZone=false;
+ }
+ state.bias=newBias;
+ // Count executed market orders travelling in John's current direction.
+ let picked=0;
+ for(const t of state.trades){
+   if((state.bias===1&&t.buy)||(state.bias===-1&&!t.buy)) picked+=t.p*t.q;
+ }
+ // The stream is a rolling 60-second window; add only newly received trades once.
+ const now=Date.now();
+ state.trades=state.trades.filter(t=>now-t.t<60000);
+ if(typeof state.lastTradeIds==='undefined')state.lastTradeIds=new Set();
+ // New trades are marked by unique exchange trade IDs when received.
+ for(const t of state.trades){
+   if(!t.counted && ((state.bias===1&&t.buy)||(state.bias===-1&&!t.buy))){
+     state.bag=Math.min(state.capacity,state.bag+t.p*t.q);t.counted=true;
+   } else if(!t.counted){t.counted=true;}
+ }
+ state.full=state.capacity>0&&state.bag>=state.capacity;
+ let action='John is collecting orders on the way to the '+state.target+' zone';
+ let reason='Collected executed trade value in the current direction. Bag capacity is estimated from visible opposing order-book liquidity.';
+ let mode='COLLECTING';
+ const targetPrice=state.target==='supply'?z?.s:z?.d;
+ const atTarget=!!(z&&targetPrice&& (state.target==='supply'?state.price>=targetPrice*.998:state.price<=targetPrice*1.002));
+ if(state.full){
+   if(atTarget){
+     state.fullAtZone=true;
+     action=state.target==='supply'?'BAG FULL at strong supply — reversal watch':'BAG FULL at strong demand — reversal watch';
+     reason='John has collected the full estimated capacity ('+fmt(state.capacity)+'). The model is now watching for rejection/structure confirmation at the target zone.';
+     mode='BAG FULL · REVERSAL WATCH';
+   } else {
+     action='John’s bag is full — waiting for the strong zone';
+     reason='Capacity reached. No more orders can be added; the bag is capped until the zone/reversal cycle completes.';
+     mode='BAG FULL · WAITING';
+   }
+ } else if(atTarget){
+   action='John reached the '+state.target+' zone before the bag filled';
+   reason='Only '+fmt(state.bag)+' of '+fmt(state.capacity)+' collected. The bag is not full, so this model does not declare the full-bag reversal condition.';
+   mode='ZONE REACHED · NOT FULL';
+ }
+ $('bag').textContent=fmt(state.bag);
+ $('bagbar').style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+'%';
+ $('bagdetail').textContent=(state.capacity?((state.bag/state.capacity)*100).toFixed(1)+'% full · '+fmt(Math.max(0,state.capacity-state.bag))+' capacity remaining':'Waiting for visible order-book depth');
+ $('capacity').textContent=fmt(state.capacity);
+ $('pressure').textContent=pressure>.54?'BUYERS':pressure<.46?'SELLERS':'BALANCED';
+ $('pressdetail').textContent='Taker flow '+(f.ratio*100).toFixed(0)+'% buy · depth '+(d.ratio*100).toFixed(0)+'% bids';
+ $('demand').textContent=z?fmt(z.d):'—';$('supply').textContent=z?fmt(z.s):'—';
+ $('buyvol').textContent=fmt(f.buy);$('sellvol').textContent=fmt(f.sell);
+ $('bids').textContent=fmt(d.b);$('asks').textContent=fmt(d.a);
+ $('mode').textContent=mode;$('action').textContent=action;$('reason').textContent=reason;
+ draw();
 }
 async function load(){closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};setStatus(false,'Loading '+$('symbol').value+'…');const sym=$('symbol').value.toLowerCase(),interval=$('interval').value;
 try{const res=await fetch('https://data-api.binance.vision/api/v3/klines?symbol='+sym.toUpperCase()+'&interval='+interval+'&limit=150');if(!res.ok)throw Error('Candle request failed: '+res.status);const rows=await res.json();state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;$('price').textContent=fmt(state.price);setStatus(true,'Live feed connected');draw();connect(sym,interval);evaluate();}catch(e){setStatus(false,'Connection issue — '+e.message);log('Could not load live candles. Check your internet connection or try Reconnect.');}}
 function closeSockets(){state.ws.forEach(w=>{try{w.close()}catch(e){}});state.ws=[]}
 function connect(sym,interval){const url='wss://data-stream.binance.vision/stream?streams='+sym+'@kline_'+interval+'/'+sym+'@aggTrade/'+sym+'@depth20@1000';const ws=new WebSocket(url);state.ws.push(ws);ws.onopen=()=>setStatus(true,'Live Binance data connected');ws.onmessage=e=>{const m=JSON.parse(e.data),s=m.stream||'',v=m.data||m;if(s.includes('@kline_')){const k=v.k,bar={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v};const last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>200)state.candles.shift();state.price=bar.c;$('price').textContent=fmt(bar.c);$('change').textContent='Candle '+interval+' · '+new Date(bar.t).toLocaleTimeString();draw();}
-else if(s.includes('@aggTrade')){state.trades.push({t:v.T||Date.now(),q:+v.q,buy:!v.m});}
+else if(s.includes('@aggTrade')){state.trades.push({t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m,counted:false});}
 else if(s.includes('@depth20')){state.book={bids:v.bids||[],asks:v.asks||[]};}
 };ws.onerror=()=>setStatus(false,'Live stream error — reconnecting may help');ws.onclose=()=>{setStatus(false,'Stream disconnected');};}
 $('symbol').onchange=load;$('interval').onchange=load;$('refresh').onclick=load;window.addEventListener('resize',draw);load();setInterval(evaluate,1500);
