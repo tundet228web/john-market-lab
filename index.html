@@ -11,7 +11,16 @@ h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}.status{display:flex;
 main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}select,button{background:#17243a;border:1px solid #344761;color:var(--text);padding:9px 11px;border-radius:8px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--blue)}
-.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:680px;position:relative}.chartwrap:fullscreen{height:100vh;background:#080d18;padding:12px}.chartwrap:fullscreen canvas{height:100%}canvas{width:100%;height:100%;display:block}
+.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:680px;position:relative}
+#chartPage{display:none;position:fixed;inset:0;z-index:9999;background:#080d18;color:var(--text);padding:12px;overflow:auto}
+#chartPage.active{display:block}
+.chart-page-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.chart-page-title{font-size:18px;font-weight:750}
+.chart-page-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#chartPage .chartwrap{height:calc(100vh - 150px);min-height:420px;border:1px solid var(--line);border-radius:12px;background:#080d18;overflow:hidden}
+#chartPage .legend{padding:8px 2px}
+@media(max-width:850px){#chartPage{padding:9px}#chartPage .chartwrap{height:calc(100dvh - 190px);min-height:360px}}
+.chartwrap:fullscreen{height:100vh;background:#080d18;padding:12px}.chartwrap:fullscreen canvas{height:100%}canvas{width:100%;height:100%;display:block}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{background:#0c1423;border:1px solid var(--line);border-radius:10px;padding:11px}.metric b{display:block;font-size:19px;margin-top:4px}.metric span{color:var(--muted);font-size:12px}
 .bar{height:9px;background:#26364c;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--green));border-radius:9px}
 h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;background:#0b1423;border:1px solid var(--line);margin-top:12px}.decision strong{font-size:15px}.pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;background:#21334b;color:#cfe1ff}
@@ -121,6 +130,18 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
   </div>
   <div id="predictionPageHistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet.</div>
  </section>
+</div>
+<div id="chartPage" aria-label="Expanded chart page">
+ <div class="chart-page-head">
+  <div><div class="chart-page-title">Market chart</div><div class="muted" id="chartPageMarket">Loading market…</div></div>
+  <div class="chart-page-tools">
+   <button id="chartPageZoomOut" type="button">− Zoom</button>
+   <button id="chartPageZoomIn" type="button">+ Zoom</button>
+   <button id="chartPageZoomReset" type="button">Reset view</button>
+   <button id="chartPageBack" type="button">← Back to dashboard</button>
+  </div>
+ </div>
+ <div id="chartPageStage"></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -529,8 +550,29 @@ $("symbol").onchange=load;$("interval").onchange=()=>{if($("predictionInterval")
 $("zoomin").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
 $("zoomout").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
 $("zoomreset").onclick=()=>{chartZoom=1;draw();};
-$("chartfull").onclick=async()=>{try{if(!document.fullscreenElement)await $(".chartwrap").requestFullscreen();else await document.exitFullscreen();}catch(e){log("Full-screen mode is unavailable in this browser.");}};
-document.addEventListener("fullscreenchange",()=>{$("chartfull").textContent=document.fullscreenElement?"Exit expanded chart":"Expand chart";draw();});
+function openChartPage(){
+ $("dashboardPage").style.display="none";$("predictionPage").style.display="none";
+ $("chartPage").classList.add("active");
+ $("chartPageStage").appendChild($(".chartwrap"));
+ const legend=document.querySelector(".chartwrap + .legend");
+ if(legend)$("chartPageStage").appendChild(legend);
+ $("chartPageMarket").textContent=$("symbol").value+" · "+$("interval").value+" · Latest price: "+$("price").textContent;
+ $("chartfull").textContent="Chart page open";
+ requestAnimationFrame(()=>draw());
+}
+function closeChartPage(){
+ $("chartPage").classList.remove("active");
+ const chartSection=$("chart").closest("section");
+ chartSection.insertBefore($(".chartwrap"),chartSection.querySelector(".legend"));
+ $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";
+ $("chartfull").textContent="Expand chart";
+ requestAnimationFrame(()=>draw());
+}
+$("chartfull").onclick=openChartPage;
+$("chartPageBack").onclick=closeChartPage;
+$("chartPageZoomIn").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
+$("chartPageZoomOut").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
+$("chartPageZoomReset").onclick=()=>{chartZoom=1;draw();};
 $("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
 let pinchStartDistance=0,pinchStartZoom=chartZoom;
 function touchDistance(touches){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;return Math.hypot(dx,dy);}
