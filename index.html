@@ -269,13 +269,22 @@ function swingStructureAnalysis(direction,candles=closedCandles()){
 function updateUnfinishedInventoryTest(j,closed){
  const remaining=Math.max(0,state.capacity-state.bag),incomplete=state.capacity>0&&state.bag<state.capacity*.999;
  let test=state.inventoryTest;
- const swing=swingStructureAnalysis(j.direction,closed);
- if(!incomplete){$("inventoryteststatus").textContent="No unfinished inventory";$("inventoryremaining").textContent=fmtUSD(remaining);$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Not applicable";$("inventorydetail").textContent="The current bag is full or no locked capacity is available. An order-block test is only tracked while inventory remains.";return;}
- if(swing&&swing.ob&&closed.length){
-  const last=closed.at(-1),touched=last.l<=swing.ob.high&&last.h>=swing.ob.low;
+ const swing=swingStructureAnalysis(j.direction,closed),last=closed.at(-1);
+ if(!incomplete){$("inventoryteststatus").textContent="No unfinished inventory";$("inventoryremaining").textContent=fmtUSD(remaining);$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Not applicable";$("inventorydetail").textContent="The current bag is full or no locked capacity is available. Destination and order-block tests are monitored only while inventory remains.";return;}
+ // A completed candle reaching the locked destination while capacity remains
+ // creates a persistent destination event; it never completes or resets the bag.
+ const destinationTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice);
+ const targetTolerance=Math.max(1,Math.abs(j.targetPrice)*0.0001);
+ if(destinationTouched&&(!test||test.type!=="DESTINATION"||Math.abs((Number(test.destinationPrice)||0)-j.targetPrice)>targetTolerance)){
+  test={type:"DESTINATION",zoneLow:j.targetPrice,zoneHigh:j.targetPrice,destinationPrice:j.targetPrice,touchedAt:last.t,status:"DESTINATION REACHED · BAG INCOMPLETE",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:null,createdAt:Date.now()};
+  state.inventoryTest=test;
+  log("Destination reached with unfinished inventory. Possible liquidity-sweep, inducement and opposing-structure evidence monitoring started; bag remains incomplete.");
+ }
+ if(!(test&&test.type==="DESTINATION")&&swing&&swing.ob&&closed.length){
+  const touched=last.l<=swing.ob.high&&last.h>=swing.ob.low;
   const sameZone=!test||Math.abs(test.zoneLow-swing.ob.low)/Math.max(1,swing.ob.low)>.0005||Math.abs(test.zoneHigh-swing.ob.high)/Math.max(1,swing.ob.high)>.0005;
   if(touched&&(!test||sameZone)){
-   test={zoneLow:swing.ob.low,zoneHigh:swing.ob.high,touchedAt:last.t,status:"ORDER BLOCK TESTED · BAG INCOMPLETE",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:swing.breakLevel,createdAt:Date.now()};
+   test={type:"ORDER_BLOCK",zoneLow:swing.ob.low,zoneHigh:swing.ob.high,touchedAt:last.t,status:"ORDER BLOCK TESTED · BAG INCOMPLETE",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:swing.breakLevel,createdAt:Date.now()};
    state.inventoryTest=test;
    log("Order-block study zone tested while the bag was incomplete. Remaining inventory is preserved; no reversal or completion is assumed.");
   }
@@ -285,8 +294,9 @@ function updateUnfinishedInventoryTest(j,closed){
   if(last&&later.length>=2){
    const prior=later.slice(-6,-1),breaks=prior.length>=3&&(j.direction===1?last.c>Math.max(...prior.map(c=>c.h)):last.c<Math.min(...prior.map(c=>c.l)));
    if(breaks&&test.status!=="CONTINUATION CONFIRMED · INVENTORY UNFINISHED"){
-    test.status="CONTINUATION CONFIRMED · INVENTORY UNFINISHED";test.continuationAt=last.t;
-    log("A completed-candle structure break supports continuation in the original direction. Remaining inventory has not been cleared.");
+    if(test.type!=="DESTINATION")test.status="CONTINUATION CONFIRMED · INVENTORY UNFINISHED";
+    test.continuationAt=last.t;
+    log("A completed-candle structure break supports continuation in the original direction after an unfinished-inventory test. Remaining inventory has not been cleared.");
    }
   }
  }
@@ -321,8 +331,8 @@ function updateUnfinishedInventoryTest(j,closed){
  $("inventoryactivity").textContent=test?fmtUSD(activity):"—";
  $("inventorycontinuation").textContent=test&&test.status&&test.status.includes("CONTINUATION")?"Confirmed on selected timeframe":test?"Not confirmed":"Waiting for order-block test";
  $("inventorydetail").textContent=test
-  ?"Order-block zone "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested while "+(j.direction===1?"John was heading to supply (S), where seller-side inducement may be relevant. ":"John was heading to demand (D), where buyer-side inducement may be relevant. ")+(test.status&&test.status.includes("CONTINUATION")?"A later completed candle supports continuation in John's original direction. ":"The bag remains incomplete. ")+"Evidence is tracked separately: liquidity = "+liquidityEvidence+"; CHoCH = "+chochEvidence+"; inducement = "+inducementEvidence+". These are pattern flags, not proof that unfinished inventory caused the move. Remaining inventory is preserved at "+fmtUSD(remaining)+"."
-  :"No qualifying order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A later D/S-zone test will be assessed for a possible liquidity sweep, opposing structure break, or increased destination-side activity; none is assumed in advance.";
+  ?(test.type==="DESTINATION"?"Destination "+fmt(test.destinationPrice)+" was reached with an incomplete bag. ":"Order-block study zone "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested while inventory remained. ")+(j.direction===1?"John was heading to supply (S), where seller-side inducement may be relevant. ":"John was heading to demand (D), where buyer-side inducement may be relevant. ")+(test.continuationAt?"A later completed candle supports continuation in John's original direction. ":"The bag remains incomplete; destination contact does not complete or reset the journey. ")+"Evidence is tracked separately: liquidity = "+liquidityEvidence+"; CHoCH = "+chochEvidence+"; inducement = "+inducementEvidence+". These are pattern flags, not proof that unfinished inventory caused the move. Remaining inventory is preserved at "+fmtUSD(remaining)+"."
+  :"No qualifying destination or order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A later D/S-zone test will be assessed for a possible liquidity sweep, opposing structure break, or increased destination-side activity; none is assumed in advance.";
 }
 function windowSwingClass(w,direction){
  if(w.length<8)return "weak";
@@ -771,7 +781,7 @@ function evaluate(){
  const last=lastClosed,blockTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice),blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
  else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="Previous journey completed — observing for a reversal and collecting the next bag";reason="The previous bag is fully distributed and the destination was reached. This is journey completion, not proof of reversal. The next bag is collected separately from newly observed opposing-side trades.";mode="JOURNEY COMPLETE · NEXT BAG";if(!j.completed||!state.nextBag){j.completed=true;const nextDirection=-j.direction,nextCapacity=adaptiveCapacity(nextDirection,flow());state.nextBag={direction:nextDirection,capacity:Math.max(0,nextCapacity),occupancy:0,raw:0,startedAt:Date.now(),status:"OBSERVING",createdAt:Date.now()};state.nextBagTradeIds=new Set();log("Previous journey completed. A separate next bag is now observing newly collected opposing-side orders.");}}
- else if(blockTouched&&!full){action=blockBroken?"Journey incomplete — destination level crossed":"Journey incomplete — destination level tested";reason=blockBroken?"Price crossed and closed beyond the estimated destination zone before capacity completion. The model will not start a new journey.":"Price tested the estimated destination zone before capacity completion. The model will not start a new journey.";mode=blockBroken?"DESTINATION CROSSED · INCOMPLETE":"DESTINATION TEST · INCOMPLETE";}
+ else if(blockTouched&&!full){action=blockBroken?"Destination crossed with unfinished inventory — monitoring possible sweep / inducement":"Destination tested with unfinished inventory — monitoring possible sweep / inducement";reason="Price reached the locked destination while the bag remained below full capacity. The journey is not complete and the bag is not reset. The model now monitors separate completed-candle evidence for a possible liquidity sweep, opposing structure break (CHoCH), and increased destination-side activity (possible inducement). These observations are not assumed outcomes.";mode=blockBroken?"DESTINATION CROSSED · INVENTORY INCOMPLETE":"DESTINATION TEST · INVENTORY INCOMPLETE";}
  else if(reached&&!full){action="Destination reached, but the journey is not complete";reason="The current bag still has remaining capacity. No new journey or reversal is permitted.";mode="DESTINATION · INCOMPLETE";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached.";mode="CAPACITY COMPLETE · WAITING";}
  $("previousjourneystatus").textContent=j.completed?"100% · distributed":"In progress";
