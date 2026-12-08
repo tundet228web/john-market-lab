@@ -38,7 +38,19 @@ module.exports = async (req, res) => {
     const timeframe = String(req.query.timeframe || "");
     if (!validKey(symbol, timeframe)) return send(res, 400, { error: "Valid symbol and timeframe are required." });
     try {
-      const rows = await db(`john_timeframe_states?select=symbol,timeframe,model_version,state,replay_status,replay_source,replay_from,replay_to,replay_cursor,candles_processed,last_market_event_at,last_saved_at&symbol=eq.${encodeURIComponent(symbol)}&timeframe=eq.${encodeURIComponent(timeframe)}&model_version=eq.${MODEL_VERSION}&limit=1`);
+      let rows = await db(`john_timeframe_states?select=symbol,timeframe,model_version,state,replay_status,replay_source,replay_from,replay_to,replay_cursor,candles_processed,last_market_event_at,last_saved_at&symbol=eq.${encodeURIComponent(symbol)}&timeframe=eq.${encodeURIComponent(timeframe)}&model_version=eq.${MODEL_VERSION}&limit=1`);
+      if (!rows[0]) {
+        await db("john_timeframe_states?on_conflict=symbol,timeframe,model_version", {
+          method: "POST",
+          body: JSON.stringify({
+            symbol, timeframe, model_version: MODEL_VERSION,
+            state: {}, replay_status: "not_started", replay_source: "live_only",
+            candles_processed: 0, last_market_event_at: null,
+            last_saved_at: new Date().toISOString(), updated_at: new Date().toISOString()
+          })
+        });
+        rows = await db(`john_timeframe_states?select=symbol,timeframe,model_version,state,replay_status,replay_source,replay_from,replay_to,replay_cursor,candles_processed,last_market_event_at,last_saved_at&symbol=eq.${encodeURIComponent(symbol)}&timeframe=eq.${encodeURIComponent(timeframe)}&model_version=eq.${MODEL_VERSION}&limit=1`);
+      }
       return send(res, 200, { state: rows[0] || null });
     } catch (error) {
       return send(res, 502, { error: "Could not read saved John state.", detail: error.message });
