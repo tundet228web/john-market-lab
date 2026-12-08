@@ -48,9 +48,55 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
 @media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}.chartwrap{height:clamp(350px,65vw,560px)}}
 @media(max-width:560px){header{align-items:flex-start}header>div:last-child{width:100%;gap:7px!important}header button{flex:1;padding:9px 8px;font-size:12px}.status{width:100%;padding:4px 2px}.toolbar>*{flex:1 1 auto}.toolbar select{min-width:110px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:10px}.prediction-fields{grid-template-columns:1fr}.chartwrap{height:390px}.legend{gap:8px;font-size:11px}}
 
+/* Sidebar navigation and coloured automatic-state regions */
+.app-sidebar{position:fixed;z-index:1000;left:0;top:0;bottom:0;width:238px;padding:20px 14px;background:linear-gradient(180deg,#101d31,#091321);border-right:1px solid #2a405e;display:flex;flex-direction:column;gap:12px;box-shadow:10px 0 32px #0003}
+.sidebar-brand{font-weight:800;font-size:16px;padding:8px 10px 18px;border-bottom:1px solid #2a405e}
+.sidebar-caption{font-size:10px;letter-spacing:1.2px;color:#8da0bb;padding:8px 10px 2px}
+.app-sidebar button{width:100%;text-align:left;display:flex;align-items:center;gap:10px;background:transparent;border-color:transparent;color:#bdcce0}
+.app-sidebar button.active{background:#1b3552;border-color:#42648a;color:#fff}
+.sidebar-spacer{flex:1}
+.sidebar-note{font-size:11px;line-height:1.5;color:#8da0bb;padding:10px;border-top:1px solid #2a405e}
+#sidebarToggle{display:none}
+.sidebar-backdrop{display:none}
+header{margin-left:238px}
+main#dashboardPage{margin-left:238px}
+#predictionPage{margin-left:260px!important;margin-right:22px!important;max-width:none!important}
+#dashboardPage aside>.metrics>.metric{border-left:3px solid #536b8a}
+#dashboardPage aside>.metrics>.metric:nth-child(1){border-left-color:#69a7ff;background:linear-gradient(100deg,#172b46,#0b1525)}
+#dashboardPage aside>.metrics>.metric:nth-child(2){border-left-color:#24d69a}
+#dashboardPage aside>.metrics>.metric:nth-child(3){border-left-color:#f2c66d}
+#dashboardPage aside>.metrics>.metric:nth-child(4){border-left-color:#ff8b70}
+#dashboardPage aside>.metrics>.metric:nth-child(5){border-left-color:#a78bfa}
+#dashboardPage aside>.metrics>.metric:nth-child(6){border-left-color:#38bdf8}
+#dashboardPage aside>.metrics>.metric:nth-child(7){border-left-color:#f2c66d}
+#dashboardPage aside>.metrics>.metric:nth-child(8){border-left-color:#69a7ff}
+#dashboardPage aside>.metrics>.metric:nth-child(9){border-left-color:#94a3b8}
+#dashboardPage aside>.metrics>.metric:nth-child(10){border-left-color:#fb7185}
+#dashboardPage aside>.metrics>.metric:nth-child(11){border-left-color:#24d69a}
+#dashboardPage aside>.metrics>.metric:nth-child(12){border-left-color:#f2c66d}
+#dashboardPage aside .decision:has(#swingclass){border-left:4px solid #a78bfa}
+#dashboardPage aside .decision:has(#inventoryteststatus){border-left:4px solid #38bdf8}
+#dashboardPage aside .decision:has(#reversalstatus){border-left:4px solid #fb923c}
+#dashboardPage aside .decision:has(#mode){border-left:4px solid #69a7ff}
+#dashboardPage aside .decision:has(#outlook){border-left:4px solid #24d69a}
+#dashboardPage aside .decision:has(#watchzone){border-left:4px solid #f2c66d}
+#dashboardPage aside .decision:has(#inventoryliquidity) .metric:nth-child(1){border-left:3px solid #a78bfa}
+#dashboardPage aside .decision:has(#inventorychoch) .metric:nth-child(2){border-left:3px solid #fb923c}
+#dashboardPage aside .decision:has(#inventoryinducement) .metric:nth-child(3){border-left:3px solid #38bdf8}
+@media(max-width:850px){
+ #sidebarToggle{display:inline-flex;align-items:center;justify-content:center}
+ .app-sidebar{transform:translateX(-105%);transition:transform .22s ease;width:min(280px,82vw)}
+ body.sidebar-open .app-sidebar{transform:translateX(0)}
+ .sidebar-backdrop{position:fixed;inset:0;z-index:999;background:#0009}
+ body.sidebar-open .sidebar-backdrop{display:block}
+ header{margin-left:0;padding-left:12px}
+ main#dashboardPage{margin-left:0}
+ #predictionPage{margin:12px!important;padding:0 12px 24px!important}
+}
+@media(min-width:851px){.app-sidebar{transform:none!important}}
 </style></head>
 <body>
-<header><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button id="dashboardTab" type="button">Dashboard</button><button id="predictionsTab" type="button">Predictions page</button><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></div></header>
+<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John’s Market Lab</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><div class="sidebar-spacer"></div><div class="sidebar-note">Live market study · D / S zones · IZ invalidation · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
 <main id="dashboardPage">
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
@@ -362,7 +408,9 @@ function showPage(page){
  const predictions=page==="predictions";
  $("dashboardPage").style.display=predictions?"none":"grid";
  $("predictionPage").style.display=predictions?"block":"none";
- $("dashboardTab").disabled=!predictions;$("predictionsTab").disabled=predictions;
+ $("dashboardTab").classList.toggle("active",!predictions);
+ $("predictionsTab").classList.toggle("active",predictions);
+ document.body.classList.remove("sidebar-open");
  if(predictions)renderPrediction(selectedPrediction||predictionHistory.at(-1));
 }
 function renderPredictionPageHistory(){
@@ -825,28 +873,31 @@ function updateChartPageInfo(){
  host.textContent=$("symbol").value+" · "+$("interval").value+" · "+price+" · "+count+" candles"+(count?" loaded":" · waiting for candle feed");
 }
 function redrawExpandedChart(){
- requestAnimationFrame(()=>{draw();requestAnimationFrame(draw);});
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{updateChartPageInfo();draw();}));
 }
 function openChartPage(){
+ const chartSection=$("chart").closest("section");
+ const wrap=document.querySelector(".chartwrap");
+ const legend=chartSection.querySelector(".legend");
+ if(!wrap)return;
  $("dashboardPage").style.display="none";$("predictionPage").style.display="none";
  $("chartPage").classList.add("active");
- const chartSection=$("chart").closest("section");
- const legend=chartSection.querySelector(".legend");
- $("chartPageStage").appendChild($(".chartwrap"));
+ $("chartPageStage").appendChild(wrap);
  if(legend)$("chartPageStage").appendChild(legend);
  $("chartfull").textContent="Chart page open";
  updateChartPageInfo();
  redrawExpandedChart();
 }
 function closeChartPage(){
- $("chartPage").classList.remove("active");
  const chartSection=$("chart").closest("section");
+ const wrap=document.querySelector(".chartwrap");
+ $("chartPage").classList.remove("active");
  const legend=$("chartPageStage").querySelector(".legend");
  if(legend)chartSection.appendChild(legend);
- chartSection.insertBefore($(".chartwrap"),legend||null);
+ if(wrap)chartSection.insertBefore(wrap,legend||null);
  $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";
  $("chartfull").textContent="Expand chart";
- redrawExpandedChart();
+ requestAnimationFrame(()=>draw());
 }
 $("chartfull").onclick=openChartPage;
 $("chartPageBack").onclick=closeChartPage;
@@ -863,5 +914,6 @@ $("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDista
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
+ $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
  const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
