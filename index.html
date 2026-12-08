@@ -954,13 +954,37 @@ function updateInactiveTimeframeBags(trade){
   const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),prefix=$("symbol").value.toLowerCase()+"|";let changed=false;
   for(const key of Object.keys(store)){
    if(!key.startsWith(prefix)||key===state.marketKey)continue;
-   const d=store[key];if(!d||!d.journey||!(Number(d.capacity)>0))continue;
-   const j=d.journey,dir=j.direction,qualifies=(dir===1&&trade.buy)||(dir===-1&&!trade.buy);
-   if(!qualifies||trade.t<Number(j.startedAt))continue;
+   const d=store[key];if(!d)continue;
+   // Binance aggregate-trade IDs are increasing per symbol. Keep a per-timeframe
+   // cursor so a reconnect or timeframe switch cannot count the same event twice.
+   const tradeId=Number(trade.id);
+   if(Number.isFinite(tradeId)&&tradeId<=Number(d.lastBackgroundTradeId||0))continue;
    const notional=trade.p*trade.q;
-   d.rawBag=(Number(d.rawBag)||0)+notional;
-   d.journeyHandled=(Number(d.journeyHandled)||0)+notional;
-   d.bag=Math.min(d.rawBag,Number(d.capacity));
+   const j=d.journey;
+   if(j&&!j.completed&&Number(d.capacity)>0&&trade.t>=Number(j.startedAt)){
+    const dir=j.direction,aligned=(dir===1&&trade.buy)||(dir===-1&&!trade.buy);
+    const previous=Number(d.lastProcessedPrice)||Number(j.startPrice)||trade.p;
+    const movedToward=dir===1?trade.p>=previous:trade.p<=previous;
+    if(aligned){
+     d.rawBag=(Number(d.rawBag)||0)+notional;
+     d.journeyHandled=(Number(d.journeyHandled)||0)+notional;
+     d.bag=clamp(d.rawBag,0,Number(d.capacity));
+    }else if(movedToward){
+     d.deliveryNotional=(Number(d.deliveryNotional)||0)+notional;
+    }else{
+     d.returnNotional=(Number(d.returnNotional)||0)+notional;
+    }
+    d.lastProcessedPrice=trade.p;
+   }
+   // Once a previous journey is complete, the next bag is a separate ledger.
+   // It collects only new opposing-side trades observed after its own start time.
+   const nb=d.nextBag;
+   if(nb&&trade.t>=Number(nb.startedAt)){
+    const qualifies=(nb.direction===1&&trade.buy)||(nb.direction===-1&&!trade.buy);
+    if(qualifies)nb.raw=(Number(nb.raw)||0)+notional;
+    nb.occupancy=Number(nb.capacity)>0?clamp(Number(nb.raw)||0,0,Number(nb.capacity)):0;
+   }
+   if(Number.isFinite(tradeId))d.lastBackgroundTradeId=tradeId;
    d.savedAt=Date.now();changed=true;
   }
   if(changed)localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
