@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
 <title>John's Market Theory Lab — Live</title>
 <style>
 :root{color-scheme:dark;--bg:#080d18;--panel:#111a2a;--line:#24334a;--muted:#8da0bb;--text:#edf3ff;--green:#24d69a;--red:#ff647c;--blue:#69a7ff;--gold:#f2c66d}
@@ -19,6 +19,26 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 .footer{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.55}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 @media(max-width:850px){main{grid-template-columns:1fr}.chartwrap{height:440px}.footer{grid-column:auto}}
 #predictionhistory .prediction-card{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#0b1423}#predictionhistory .prediction-card h3{font-size:14px;margin:0 0 8px}#predictionhistory .prediction-card p{margin:7px 0;color:var(--muted);line-height:1.5;white-space:normal}#predictionhistory .prediction-meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#predictionhistory .prediction-meta span{font-size:11px;padding:4px 7px;border-radius:6px;background:#21334b;color:#d7e6ff}#predictionhistory button{margin-top:7px}
+
+:root{color-scheme:dark;--bg:#070b14;--panel:#101a2b;--line:#263852;--muted:#9aabc3;--text:#f3f7ff;--green:#31d6a0;--red:#ff7188;--blue:#75b2ff;--gold:#f5cb78}
+body{background:radial-gradient(ellipse at 12% 0%,#142641 0,transparent 38%),linear-gradient(145deg,#070b14,#0b1321 60%,#0b1725);font-size:14px;line-height:1.5}
+header{position:sticky;top:0;z-index:20;padding:13px clamp(14px,3vw,30px);background:rgba(8,14,25,.92);backdrop-filter:blur(16px);border-bottom:1px solid #263852;box-shadow:0 8px 30px #0004}
+h1{font-size:clamp(18px,2vw,23px);letter-spacing:-.4px}header small{display:block;margin-top:3px}header button{min-height:40px}
+main{max-width:1680px;padding:clamp(12px,2vw,24px);grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr);align-items:start;gap:18px}
+.panel{background:linear-gradient(155deg,rgba(19,31,50,.97),rgba(12,21,36,.98));border:1px solid #2b3e59;border-radius:18px;padding:clamp(13px,1.8vw,20px);box-shadow:0 16px 42px #0003}
+.toolbar{gap:9px}select,button{background:#172943;border:1px solid #344c6b;color:var(--text);padding:10px 13px;border-radius:10px;min-height:40px;transition:border-color .18s,background .18s,transform .18s}button:hover{border-color:var(--blue);background:#203957}button:active{transform:scale(.98)}
+select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}.price{font-size:clamp(27px,4vw,36px);letter-spacing:-1px}
+.chartwrap{height:clamp(390px,58vw,680px);margin-top:10px;border:1px solid #243650;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#0b1422,#0a1220)}.chartwrap canvas{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.metrics{gap:10px}.metric{background:linear-gradient(145deg,#101e32,#0b1525);border:1px solid #263a55;border-radius:12px;padding:12px;min-width:0}.metric b{font-size:clamp(16px,2vw,20px);overflow-wrap:anywhere}.metric span{font-size:12px;line-height:1.35}.metric small{display:block;line-height:1.45;margin-top:4px}
+h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;border-radius:13px;background:linear-gradient(145deg,#0d1a2c,#0a1422);border:1px solid #2a3d58;margin-top:14px}.pill{background:#1b3552;border:1px solid #345575;color:#d9eaff;padding:5px 10px}
+.log{max-height:300px;padding:0 3px}.log div{padding:9px 2px;border-bottom:1px solid #26364c}.footer{padding:16px 4px}
+#predictionPage{max-width:1180px!important;margin:22px auto!important;padding:0 clamp(12px,2vw,24px) 30px!important}#predictionpanel{padding:clamp(15px,2.4vw,26px)}
+#predictionPageHistory .prediction-card,#predictionhistory .prediction-card{padding:16px;margin:12px 0;border:1px solid #2a405e;border-radius:14px;background:linear-gradient(145deg,#101e32,#0b1423);box-shadow:0 8px 22px #0002}
+.prediction-card h3{font-size:15px;margin:0 0 8px;color:#f2f6ff}.prediction-card p{margin:8px 0;color:var(--muted);line-height:1.55;white-space:normal}.prediction-meta{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}.prediction-meta span{font-size:11px;padding:5px 8px;border-radius:7px;background:#1a304b;color:#dceaff}
+.prediction-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}.prediction-field{padding:11px;border:1px solid #2a3d58;border-radius:10px;background:#0a1525;min-width:0}.prediction-field strong{display:block;color:#dceaff;font-size:12px;margin-bottom:5px}.prediction-field span{display:block;color:#aebed3;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}.chartwrap{height:clamp(350px,65vw,560px)}}
+@media(max-width:560px){header{align-items:flex-start}header>div:last-child{width:100%;gap:7px!important}header button{flex:1;padding:9px 8px;font-size:12px}.status{width:100%;padding:4px 2px}.toolbar>*{flex:1 1 auto}.toolbar select{min-width:110px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:10px}.prediction-fields{grid-template-columns:1fr}.chartwrap{height:390px}.legend{gap:8px;font-size:11px}}
+
 </style></head>
 <body>
 <header><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button id="dashboardTab" type="button">Dashboard</button><button id="predictionsTab" type="button">Predictions page</button><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></div></header>
@@ -60,6 +80,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
     <div class="metric"><span>John's bag state</span><b id="predbag">—</b></div>
    </div>
    <p class="muted" id="predreason" style="margin-top:10px">Waiting for sufficient market data to create the first scenario.</p>
+   <div id="predictionbrief" class="prediction-fields" aria-live="polite"></div>
    <button id="showprediction" type="button">Show latest scenario on chart</button>
   </div>
   <h2 style="margin-top:14px">Previous 10-minute readings</h2>
@@ -163,9 +184,24 @@ function renderPredictionPageHistory(){
   card.appendChild(meta);
   const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
   const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
+  const fields=document.createElement("div");fields.className="prediction-fields";predictionFieldValues(item).forEach(([label,value])=>predictionField(fields,label,value));card.appendChild(fields);
   const select=document.createElement("button");select.type="button";select.textContent="View this reading on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});};card.appendChild(select);
   host.appendChild(card);
  });
+}
+function predictionField(host,label,value){
+ const box=document.createElement("div");box.className="prediction-field";
+ const title=document.createElement("strong");title.textContent=label;
+ const detail=document.createElement("span");detail.textContent=value;
+ box.append(title,detail);host.appendChild(box);
+}
+function predictionFieldValues(p){
+ return [
+  ["Entry","Not issued — this is an educational market reading, not a trade instruction."],
+  ["Take profit","Not issued — the destination zone is a study reference, not an order target."],
+  ["Stop loss","Not issued — no protective order is specified in this educational scenario."],
+  ["Reason",p?(p.why+" "+p.thesis+" "+(p.alignment||"")):"Waiting for enough completed market data."]
+ ];
 }
 function renderPrediction(p){
  if(p){
@@ -177,6 +213,7 @@ function renderPrediction(p){
   $("predbias").textContent="Waiting for data";$("predzone").textContent="—";$("predprice").textContent="—";$("predbag").textContent="—";$("predreason").textContent="No prediction has been recorded yet.";$("showprediction").disabled=true;
  }
  const legacyPredictionCount=$("predictioncount");if(legacyPredictionCount)legacyPredictionCount.textContent=predictionHistory.length+" saved reading"+(predictionHistory.length===1?"":"s");
+ const brief=$("predictionbrief");if(brief){brief.innerHTML="";predictionFieldValues(p).forEach(([label,value])=>predictionField(brief,label,value));}
  renderPredictionPageHistory();
  $("predictionhistory").innerHTML="";
  if(!predictionHistory.length){$("predictionhistory").textContent="No recorded scenarios yet. The first reading appears after enough market data is available.";return;}
@@ -468,6 +505,12 @@ $("zoomreset").onclick=()=>{chartZoom=1;draw();};
 $("chartfull").onclick=async()=>{try{if(!document.fullscreenElement)await $(".chartwrap").requestFullscreen();else await document.exitFullscreen();}catch(e){log("Full-screen mode is unavailable in this browser.");}};
 document.addEventListener("fullscreenchange",()=>{$("chartfull").textContent=document.fullscreenElement?"Exit expanded chart":"Expand chart";draw();});
 $("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
+let pinchStartDistance=0,pinchStartZoom=chartZoom;
+function touchDistance(touches){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;return Math.hypot(dx,dy);}
+$("chart").addEventListener("touchstart",e=>{if(e.touches.length===2){e.preventDefault();pinchStartDistance=touchDistance(e.touches);pinchStartZoom=chartZoom;}},{passive:false});
+$("chart").addEventListener("touchmove",e=>{if(e.touches.length===2&&pinchStartDistance>0){e.preventDefault();chartZoom=clamp(pinchStartZoom*touchDistance(e.touches)/pinchStartDistance,.5,4);draw();}},{passive:false});
+$("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDistance=0;},{passive:true});
+
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),15000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
