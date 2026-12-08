@@ -114,11 +114,16 @@ function updateOutlook(f,d){
  if(e9>e21){score+=1;factors.push("short EMA above long EMA");}else{score-=1;factors.push("short EMA below long EMA");}
  if(momentum>=55){score+=1;factors.push("RSI momentum is positive");}else if(momentum<=45){score-=1;factors.push("RSI momentum is negative");}else factors.push("RSI momentum is neutral");
  if(f.ratio>.55){score+=1;factors.push("recent taker flow favours buys");}else if(f.ratio<.45){score-=1;factors.push("recent taker flow favours sells");}else factors.push("taker flow is balanced");
- if(d.ratio>.55){score+=1;factors.push("visible bids outweigh asks");}else if(d.ratio<.45){score-=1;factors.push("visible asks outweigh bids");}else factors.push("visible depth is balanced");
+ if(d.ratio>.55){score+=1;factors.push("combined visible CEX bids outweigh asks");}else if(d.ratio<.45){score-=1;factors.push("combined visible CEX asks outweigh bids");}else factors.push("combined visible CEX depth is balanced");
+ if(venueState.dex&&venueState.dex.swaps>0){
+  if(venueState.dex.buyShare>.55){score+=.5;factors.push("24h DEX sample has more buy-side swaps (lower-weight, slower context)");}
+  else if(venueState.dex.buyShare<.45){score-=.5;factors.push("24h DEX sample has more sell-side swaps (lower-weight, slower context)");}
+  else factors.push("24h DEX swap-count sample is balanced");
+ }
  let label=score>=2?"Bullish conditions":score<=-2?"Bearish conditions":"Mixed / no clear direction";
  $("outlook").textContent=label;
  const caution=score>=2?"This bias weakens if price loses the 21-period EMA.":score<=-2?"This bias weakens if price reclaims the 21-period EMA.":"Wait for trend and momentum to agree; the current signals conflict or are weak.";
- $("outlookreason").textContent="Factors: "+factors.join("; ")+". RSI "+momentum.toFixed(1)+". "+caution+" This is a probability-style educational reading, not a guaranteed next move or a futures trade instruction.";
+ $("outlookreason").textContent="Factors: "+factors.join("; ")+". RSI "+momentum.toFixed(1)+". DEX swap counts are a 24-hour sample and receive only a small contextual weight; they are not live order flow. "+caution+" This is a probability-style educational reading, not a guaranteed next move or a futures trade instruction.";
 }
 function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function bookNotional(levels){return (levels||[]).slice(0,50).reduce((sum,x)=>sum+(Number(x[0])*Number(x[1])||0),0);}
