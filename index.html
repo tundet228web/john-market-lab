@@ -496,12 +496,48 @@ function journeyProgress(){
  const time=clamp((Date.now()-j.startedAt)/timeframeMs(),0,1);
  return {distance,time,total:distance};
 }
+function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
+ $("mode").textContent="WAITING · NO ACTIVE JOURNEY";
+ $("action").textContent=message;
+ $("reason").textContent=assessment&&assessment.ready
+  ?"Market evidence is available, but John has not started a journey. The model also needs visible opposing CEX depth before locking a new bag capacity. Current reading: "+(assessment.direction===1?"buyers":assessment.direction===-1?"sellers":"mixed")+"."
+  :"Waiting for enough completed candles, live trades and visible order-book depth. No journey or reversal is being assumed.";
+ $("bag").textContent=fmt(state.bag);
+ $("bagorigin").textContent="Bag source: no active journey";
+ $("bagdetail").textContent="A new bag will be created only after direction and capacity are supported.";
+ $("capacity").textContent=fmtUSD(state.capacity);
+ $("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
+ $("capacitylabel").textContent="Journey capacity (locked)";
+ $("depthstatus").textContent=state.globalSnapshotsReady?"Visible depth received · waiting for a supported journey direction":"Waiting for supported CEX order-book depth";
+ $("collectiontotal").textContent=fmtUSD(state.rawBag);
+ $("deliverytotal").textContent=fmtUSD(state.deliveryNotional);
+ $("returntotal").textContent=fmtUSD(state.returnNotional);
+ $("destinationmarket").textContent="—";
+ $("destinationdetail").textContent="John has no active destination yet";
+ $("journeyprogress").textContent="0%";
+ $("journeydetail").textContent="Waiting for John to start";
+ $("journeyeta").textContent="—";
+ $("journeyetadetail").textContent="ETA becomes available after a journey starts.";
+ $("pressure").textContent=assessment&&assessment.ready?(assessment.direction===1?"BUYERS":assessment.direction===-1?"SELLERS":"BALANCED"):"—";
+ $("pressdetail").textContent=f&&d?"Market score "+assessment.score.toFixed(2)+" · taker buy share "+(f.ratio*100).toFixed(0)+"% · visible CEX venues "+d.venues:"Waiting for trades and depth";
+ $("demand").textContent=z?fmt(z.d):"—";
+ $("supply").textContent=z?fmt(z.s):"—";
+ $("previousjourneystatus").textContent="No active journey";
+ const nb=state.nextBag;
+ $("reversalstatus").textContent=nb?(nb.status||"OBSERVING"):"Not assessed";
+ $("reversalreason").textContent=nb?"The previous journey has completed. Reversal is checked separately from collection and must be confirmed by completed-candle structure and timeframe evidence.":"A reversal cannot be assessed until a previous journey has completed.";
+ $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
+ $("nextbagorigin").textContent=nb?(nb.direction===1?"New buyers’ orders":"New sellers’ orders"):"Waiting for previous journey completion";
+ $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"—";
+ $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining":"New capacity not available";
+ $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
+}
 function evaluate(){
- if(state.candles.length<10)return;
- const z=zoneLevels();if(!z)return;
+ if(state.candles.length<10){renderIdleAutomaticState("John is waiting for enough completed market candles.");return;}
+ const z=zoneLevels();if(!z){renderIdleAutomaticState("John is waiting for enough candle history to calculate demand and supply zones.");return;}
  const f=flow(),d=depth(),assessment=assessMarketDirection(),direction=assessment.direction;
  if(!state.journey&&state.globalSnapshotsReady&&direction!==0){const initialCapacity=adaptiveCapacity(direction,f);if(initialCapacity>0)startJourney(direction,z,initialCapacity);}
- if(!state.journey)return;
+ if(!state.journey){renderIdleAutomaticState("John is waiting for a clear market direction and sufficient visible order-book capacity.",z,f,d,assessment);return;}
  const j=state.journey;
  for(const t of state.trades){
   if(t.t>=j.startedAt&&!state.processedTradeIds.has(t.id)){
