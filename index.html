@@ -232,6 +232,22 @@ function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandl
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
 function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
 function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.inventoryTest=d.inventoryTest||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+async function restoreRemoteMarketState(key){
+ try{
+  const parts=key.split("|");if(parts.length!==2)return;
+  const response=await fetch("/api/john-state?symbol="+encodeURIComponent(parts[0])+"&timeframe="+encodeURIComponent(parts[1]),{cache:"no-store"});
+  if(!response.ok)return;
+  const payload=await response.json(),remote=payload.state;
+  if(!remote||!remote.state||typeof remote.state!=="object")return;
+  const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),local=store[key];
+  const remoteAt=Date.parse(remote.state.savedAt||remote.last_saved_at||0)||0;
+  const localAt=Date.parse(local?.savedAt||0)||0;
+  if(remoteAt>localAt){
+   store[key]=remote.state;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));restoreMarketState(key);
+   log("Restored the latest saved John state from the database for "+parts[0].toUpperCase()+" "+parts[1]+".");
+  }
+ }catch(error){console.warn("Remote John state restore unavailable:",error);}
+}
 function restoreState(){try{let store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(!Object.keys(store).length){const legacy=JSON.parse(localStorage.getItem("johnMarketLab:v2")||"null");if(legacy&&legacy.marketKey){store[legacy.marketKey]=legacy;store.selectedSymbol=legacy.symbol;store.selectedInterval=legacy.interval;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}}if(store.selectedSymbol)$("symbol").value=store.selectedSymbol;if(store.selectedInterval)$("interval").value=store.selectedInterval;state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;restoreMarketState(state.marketKey);}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
@@ -897,7 +913,7 @@ async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(
 async function load(){
  saveState();closeSockets();const sym=$("symbol").value.toLowerCase(),interval=$("interval").value,marketKey=sym+"|"+interval,sameMarket=state.marketKey===marketKey,previousSymbol=state.marketKey?state.marketKey.split("|")[0]:null;if(previousSymbol&&previousSymbol!==sym){stopBackground();state.trades=[];state.book={bids:[],asks:[]};state.price=0;}
  state.candles=[];state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
- if(!sameMarket){chartPan=0;state.marketKey=marketKey;restoreMarketState(marketKey);}
+ if(!sameMarket){chartPan=0;state.marketKey=marketKey;restoreMarketState(marketKey);}await restoreRemoteMarketState(marketKey);
  setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=1000");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],quoteVolume:+k[7]||0,takerBuyQuoteVolume:+k[10]||0}));markFeed("candles","online","Historical snapshot loaded: "+rows.length+" candles for "+interval+".");state.price=state.candles.at(-1).c;
