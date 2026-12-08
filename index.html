@@ -70,14 +70,13 @@ function evaluate(){
  if(state.candles.length<10)return;
  const z=zoneLevels(),f=flow(),d=depth(),c=state.candles.at(-1);
  const pressure=.65*f.ratio+.35*d.ratio;
- const newBias=pressure>=.5?1:-1;
+ const newBias=pressure>.54?1:pressure<.46?-1:state.bias;
  const desiredTarget=newBias===1?'supply':'demand';
  // Capacity is the visible opposing-side book liquidity proxy, recalculated from live depth.
  const visibleCapacity=desiredTarget==='supply'?d.a:d.b;
  if(!state.capacity || desiredTarget!==state.target){
    state.target=desiredTarget;
-   state.capacity=Math.max(visibleCapacity,1);
-   state.bag=0;state.full=false;state.fullAtZone=false;
+   if(visibleCapacity>0){state.capacity=visibleCapacity;state.bag=0;state.full=false;state.fullAtZone=false;}
  }
  state.bias=newBias;
  // Count executed market orders travelling in John's current direction.
