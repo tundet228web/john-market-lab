@@ -63,7 +63,10 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,ws:[],reconnectTimer:null};
+const STORAGE_KEY="johnMarketLab:v2";
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null};
+function saveState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:2,symbol:$("symbol").value,interval:$("interval").value,marketKey:state.marketKey,bag:state.bag,rawBag:state.rawBag,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()}));}catch(e){console.warn("Could not save journey",e);}}
+function restoreState(){try{const raw=localStorage.getItem(STORAGE_KEY);if(!raw)return;const d=JSON.parse(raw);if(d.version!==2)return;if(d.symbol)$("symbol").value=d.symbol;if(d.interval)$("interval").value=d.interval;state.marketKey=d.marketKey||null;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
 const venueState={bybit:null,okx:null,dex:null,bybitBook:null,okxBook:null};
@@ -152,9 +155,11 @@ function evaluate(){
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
  let reason="Capacity adapts to available visible CEX depth and recent trading activity. Bag progress combines 70% price distance and 30% elapsed journey time (up to 10 minutes).";
  let mode="TRAVELLING · COLLECTING";
+ const last=state.candles.at(-1),blockTouched=j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice,blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="Both the bag capacity and destination condition have been met. This is only a watch condition, not confirmation of a reversal.";mode="DESTINATION · BAG FULL";}
- else if(reached){action="John reached the "+state.target+" zone before filling his bag";reason="The destination was reached, but the bag did not fill. The full-bag reversal condition is not met.";mode="DESTINATION · BAG NOT FULL";}
+ else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="The bag is full and the destination has been reached. A reversal is eligible to be monitored, but is not confirmed or guaranteed.";mode="DESTINATION · BAG FULL";}
+ else if(blockTouched&&!full){action=blockBroken?"Bag incomplete — order-block break risk":"Bag incomplete — liquidity-sweep risk";reason=blockBroken?"Price crossed and closed beyond the destination block while the bag was incomplete. Reversal is blocked.":"Price probed the destination block while the bag was incomplete. Reversal is blocked; this is marked as a possible liquidity sweep.";mode=blockBroken?"ORDER BLOCK BREAK · BAG NOT FULL":"LIQUIDITY SWEEP · BAG NOT FULL";}
+ else if(reached&&!full){action="Destination reached, but reversal is blocked until the bag is full";reason="John has not collected the full locked capacity. No reversal condition is allowed.";mode="DESTINATION · BAG NOT FULL";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);
  $("capacitylabel").textContent=j.direction===1?"Sellers’ Market Capacity (locked)":"Buyers’ Market Capacity (locked)";
@@ -207,13 +212,15 @@ async function loadDexSnapshot(){
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
- closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.processedTradeIds=new Set();state.capacityLocked=false;state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
- const sym=$("symbol").value.toLowerCase(),interval=$("interval").value;setStatus(false,"Loading "+sym.toUpperCase()+"…");
+ closeSockets();const sym=$("symbol").value.toLowerCase(),interval=$("interval").value,marketKey=sym+"|"+interval,sameMarket=state.marketKey===marketKey;
+ state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.processedTradeIds=new Set();state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
+ if(!sameMarket){state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.marketKey=marketKey;}
+ setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=150");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;
   try{const bookRes=await fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20");if(!bookRes.ok)throw Error("Depth snapshot HTTP "+bookRes.status);const bookData=await bookRes.json();state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · waiting for live updates";}catch(depthErr){$("depthstatus").textContent="Depth snapshot unavailable · retrying live feed";log("Initial depth snapshot failed: "+depthErr.message);}$("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;setStatus(true,"Binance candles loaded");draw();connect(sym,interval);evaluate();loadGlobalSnapshots();
  }catch(e){setStatus(false,"Connection issue — "+e.message);log("Could not load candles: "+e.message);}
 }
 $("symbol").onchange=load;$("interval").onchange=load;$("refresh").onclick=load;window.addEventListener("resize",draw);
-load();setInterval(evaluate,1500);setInterval(loadGlobalSnapshots,60000);
+restoreState();state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();load();setInterval(evaluate,1500);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
