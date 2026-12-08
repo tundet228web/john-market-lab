@@ -33,7 +33,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <h2>John — automatic state</h2>
  <div class="metrics">
   <div class="metric"><span>Current bag occupancy</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
-  <div class="metric"><span>Total orders collected</span><b id="collectiontotal">—</b><small>Gross qualifying collection flow</small></div>
+  <div class="metric"><span>Total orders collected</span><b id="collectiontotal">—</b><small>Cumulative qualifying executed-trade notional</small></div>
   <div class="metric"><span>Modelled deliveries</span><b id="deliverytotal">—</b><small>Opposing flow while moving toward destination</small></div>
   <div class="metric"><span>Modelled returns</span><b id="returntotal">—</b><small>Partial return estimate while moving away</small></div>
   <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
@@ -65,7 +65,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John compares observable Binance trades and visible order-book depth across Binance, Bybit and OKX when available. DEXScreener supplies a sample of matching DEX pools and 24-hour swap counts. DEX liquidity is not added to CEX order-book capacity, and DEX swap counts are not treated as live CEX orders. Coverage is partial, not every exchange, chain, order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy can rise or fall: aligned flow is modelled as collection, opposing flow during movement toward the destination as delivery, and opposing flow during movement away as a partial return. Journey capacity processed is tracked separately so deliveries do not erase completed work. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy is a cumulative ledger of qualifying executed trades observed after the journey starts. Opposing flow is recorded separately as modelled delivery or return activity and never subtracts from the collected bag. The bag remains capped at its locked capacity; only a completed journey can reset it. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -189,14 +189,19 @@ function evaluate(){
  if(!state.journey)return;
  const j=state.journey;
  for(const t of state.trades){
-  if(!state.processedTradeIds.has(t.id)){
+  if(t.t>=j.startedAt&&!state.processedTradeIds.has(t.id)){
    const notional=t.p*t.q,aligned=(j.direction===1&&t.buy)||(j.direction===-1&&!t.buy);
    const previous=state.lastProcessedPrice||j.startPrice;
    const movedToward=j.direction===1?t.p>=previous:t.p<=previous;
-   if(aligned){state.rawBag+=notional;state.bag+=notional;state.journeyHandled+=notional;}
-   else if(movedToward){state.deliveryNotional+=notional;state.bag-=notional;state.journeyHandled+=notional;}
-   else{state.returnNotional+=notional;state.bag+=notional*.25;state.journeyHandled+=notional*.25;}
-   state.bag=clamp(state.bag,0,state.capacity);
+   if(aligned){
+    state.rawBag+=notional;
+    state.bag=clamp(state.rawBag,0,state.capacity);
+    state.journeyHandled+=notional;
+   }else if(movedToward){
+    state.deliveryNotional+=notional;
+   }else{
+    state.returnNotional+=notional;
+   }
    state.lastProcessedPrice=t.p;
    state.processedTradeIds.add(t.id);
   }
@@ -234,10 +239,10 @@ function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.w
 function updateInactiveTimeframeBags(trade){
  try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),prefix=$("symbol").value.toLowerCase()+"|";let changed=false;
  for(const key of Object.keys(store)){if(!key.startsWith(prefix)||key===state.marketKey)continue;const d=store[key];if(!d||!d.journey||!(Number(d.capacity)>0))continue;
- const dir=d.journey.direction,qualifies=(dir===1&&trade.buy)||(dir===-1&&!trade.buy);if(!qualifies)continue;d.rawBag=(Number(d.rawBag)||0)+trade.p*trade.q;
- const j=d.journey,span=Math.abs(Number(j.targetPrice)-Number(j.startPrice)),travelled=dir===1?state.price-Number(j.startPrice):Number(j.startPrice)-state.price;
- const distance=span>0?clamp(travelled/span,0,1):0,time=clamp((Date.now()-Number(j.startedAt))/timeframeMs(),0,1),progress=distance;
- d.bag=Math.min(Number(d.capacity),d.rawBag,Number(d.capacity)*progress);d.savedAt=Date.now();changed=true;}
+ const dir=d.journey.direction,qualifies=(dir===1&&trade.buy)||(dir===-1&&!trade.buy);if(!qualifies||trade.t<Number(d.journey.startedAt))continue;
+ d.rawBag=(Number(d.rawBag)||0)+trade.p*trade.q;
+ d.bag=Math.min(Number(d.capacity),d.rawBag);d.journeyHandled=(Number(d.journeyHandled)||0)+trade.p*trade.q;
+ d.savedAt=Date.now();changed=true;}
  if(changed)localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Inactive timeframe update failed",e);}
 }
 function connectBackground(sym){
