@@ -1051,7 +1051,7 @@ async function load(){
  const previousSymbol=state.marketKey?state.marketKey.split("|")[0]:null;
  if(previousSymbol&&previousSymbol!==sym){stopBackground();state.trades=[];state.book={bids:[],asks:[]};state.price=0;}
  state.candles=[];state.historicalBaseline=null;renderHistoricalBaseline();state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
- if(state.marketKey!==marketKey){chartPan=0;state.marketKey=marketKey;restoreMarketState(marketKey);}
+ if(state.marketKey!==marketKey){chartPan=0;state.trades=[];state.processedTradeIds=new Set();state.marketKey=marketKey;restoreMarketState(marketKey);}
  renderHistoricalReplay();
  // Start remote restoration and candle download together; neither blocks the other.
  restoreRemoteMarketState(marketKey,loadId);
