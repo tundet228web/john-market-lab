@@ -18,10 +18,11 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 .log{max-height:235px;overflow:auto;font-size:12px;line-height:1.5}.log div{padding:7px 0;border-bottom:1px solid #1d2a3e}.log time{color:var(--muted);margin-right:6px}
 .footer{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.55}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 @media(max-width:850px){main{grid-template-columns:1fr}.chartwrap{height:440px}.footer{grid-column:auto}}
+#predictionhistory .prediction-card{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#0b1423}#predictionhistory .prediction-card h3{font-size:14px;margin:0 0 8px}#predictionhistory .prediction-card p{margin:7px 0;color:var(--muted);line-height:1.5;white-space:normal}#predictionhistory .prediction-meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#predictionhistory .prediction-meta span{font-size:11px;padding:4px 7px;border-radius:6px;background:#21334b;color:#d7e6ff}#predictionhistory button{margin-top:7px}
 </style></head>
 <body>
-<header><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
-<main>
+<header><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button id="dashboardTab" type="button">Dashboard</button><button id="predictionsTab" type="button">Predictions page</button><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></div></header>
+<main id="dashboardPage">
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
  <select id="interval"><option>1s</option><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button><button id="zoomout" type="button">− Zoom</button><button id="zoomin" type="button">+ Zoom</button><button id="zoomreset" type="button">Reset view</button><button id="chartfull" type="button">Expand chart</button></div>
@@ -48,7 +49,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
  <div class="decision"><span class="pill">CHART SCENARIO MAP · EDUCATIONAL ONLY</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Observation zone</span><b id="watchzone">—</b></div><div class="metric"><span>Scenario objective</span><b id="scenariotarget">—</b></div><div class="metric"><span>Invalidation reference</span><b id="scenarioinvalid">—</b></div><div class="metric"><span>Scenario status</span><b id="scenariostatus">Waiting</b></div></div><div class="muted" id="scenarioreason" style="margin-top:9px">These are chart-study reference levels, not entry, take-profit or stop-loss instructions. They do not provide a win-rate guarantee.</div></div>
- <section class="panel" id="predictionpanel">
+
   <h2>10-minute market prediction log</h2>
   <div class="muted">A fresh educational market scenario is recorded every 10 minutes from John's bag state, closed-candle structure, CEX trades and visible depth. Scenarios are uncertain observations, not trading instructions.</div>
   <div class="decision" style="margin-top:10px">
@@ -63,7 +64,6 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
   </div>
   <h2 style="margin-top:14px">Previous 10-minute readings</h2>
   <div id="predictionhistory" class="log">No recorded scenarios yet.</div>
- </section>
  <h2 style="margin-top:16px">Live order flow</h2>
  <div class="metrics">
   <div class="metric"><span>Taker buy notional (60s)</span><b id="buyvol">—</b></div>
@@ -84,6 +84,26 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 </aside>
 <div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy is a cumulative ledger of qualifying executed trades observed after the journey starts. Opposing flow is recorded separately as modelled delivery or return activity and never subtracts from the collected bag. The bag remains capped at its locked capacity; only a completed journey can reset it. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
+<div id="predictionPage" style="display:none;max-width:1100px;margin:18px auto;padding:0 16px 24px">
+ <section class="panel" id="predictionpanel">
+  <h2>Market predictions — reading history</h2>
+  <p class="muted">Each card records the market conditions observed at that time. Select a reading to display its destination level on the chart. These are educational scenarios, not instructions to trade.</p>
+  <div class="decision" style="margin-top:10px">
+   <div class="metrics">
+    <div class="metric"><span>Latest scenario</span><b id="predbias">Waiting for data</b></div>
+    <div class="metric"><span>Destination zone</span><b id="predzone">—</b></div>
+    <div class="metric"><span>Estimated zone price</span><b id="predprice">—</b></div>
+    <div class="metric"><span>John's bag state</span><b id="predbag">—</b></div>
+   </div>
+   <p class="muted" id="predreason" style="margin-top:10px">Waiting for sufficient market data to create the first scenario.</p>
+   <button id="showprediction" type="button">Show selected reading on chart</button>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px">
+   <h2 style="margin:0">Previous predictions</h2><span class="pill" id="predictioncount">0 saved readings</span>
+  </div>
+  <div id="predictionhistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet. The first reading appears after enough market data is available.</div>
+ </section>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const STORAGE_KEY="johnMarketLab:markets:v1";
@@ -128,25 +148,48 @@ function makeMarketPrediction(){
  const thesis=direction===0?"Signals are mixed; no directional scenario is selected.":("Scenario watches the "+(direction===1?"estimated supply":"estimated demand")+" zone. It is weakened if the EMA relationship, momentum and order-flow evidence materially change before the zone is reached.");
  return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,bag,score,why:why.join("; "),thesis,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
 }
+function savePredictionHistory(){
+ try{localStorage.setItem(STORAGE_KEY+":predictions:v1",JSON.stringify(predictionHistory.slice(-200)));}catch(e){console.warn("Could not save prediction history",e);}
+}
+function loadPredictionHistory(){
+ try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY+":predictions:v1")||"[]");predictionHistory=Array.isArray(saved)?saved.filter(p=>p&&Number.isFinite(Number(p.time))).slice(-200):[];if(predictionHistory.length){lastPredictionAt=Number(predictionHistory.at(-1).time)||0;selectedPrediction=predictionHistory.at(-1);}}catch(e){predictionHistory=[];}
+}
+function showPage(page){
+ const predictions=page==="predictions";
+ $("dashboardPage").style.display=predictions?"none":"grid";
+ $("predictionPage").style.display=predictions?"block":"none";
+ $("dashboardTab").disabled=!predictions;$("predictionsTab").disabled=predictions;
+ if(predictions)renderPrediction(selectedPrediction||predictionHistory.at(-1));
+}
 function renderPrediction(p){
- if(!p)return;
- $("predbias").textContent=p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed / no clear direction";
- $("predzone").textContent=p.zone;$("predprice").textContent=p.price?fmt(p.price):"No target while mixed";$("predbag").textContent=p.bag;
- $("predreason").textContent="Recorded "+new Date(p.time).toLocaleString()+". Evidence: "+p.why+". "+p.thesis+" These are educational observations, not entry, stop-loss or take-profit levels.";
- $("showprediction").disabled=!p.price;
+ if(p){
+  $("predbias").textContent=p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed / no clear direction";
+  $("predzone").textContent=p.zone;$("predprice").textContent=p.price?fmt(p.price):"No destination estimate";$("predbag").textContent=p.bag||"Not available";
+  $("predreason").textContent="Recorded "+new Date(p.time).toLocaleString()+" · "+p.symbol+" · "+p.interval+". Evidence: "+p.why+". "+p.thesis+" Educational observation only; not entry, stop-loss or take-profit instructions.";
+  $("showprediction").disabled=!p.price;
+ }else{
+  $("predbias").textContent="Waiting for data";$("predzone").textContent="—";$("predprice").textContent="—";$("predbag").textContent="—";$("predreason").textContent="No prediction has been recorded yet.";$("showprediction").disabled=true;
+ }
+ $("predictioncount").textContent=predictionHistory.length+" saved reading"+(predictionHistory.length===1?"":"s");
  $("predictionhistory").innerHTML="";
+ if(!predictionHistory.length){$("predictionhistory").textContent="No recorded scenarios yet. The first reading appears after enough market data is available.";return;}
  predictionHistory.slice().reverse().forEach(item=>{
-  const row=document.createElement("div");row.style.padding="8px 0";row.style.borderBottom="1px solid #24334a";
-  const b=document.createElement("button");b.textContent=new Date(item.time).toLocaleTimeString()+" · "+item.symbol+" · "+(item.direction===1?"SELLERS":item.direction===-1?"BUYERS":"MIXED")+" · "+(item.price?fmt(item.price):"No zone");
-  b.onclick=()=>{selectedPrediction=item;renderPrediction(item);draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});};
-  row.appendChild(b);$("predictionhistory").appendChild(row);
+  const card=document.createElement("article");card.className="prediction-card";
+  const title=document.createElement("h3");title.textContent=(item.direction===1?"BULLISH CONDITIONS":item.direction===-1?"BEARISH CONDITIONS":"MIXED CONDITIONS")+" · "+(item.symbol||"Market");card.appendChild(title);
+  const meta=document.createElement("div");meta.className="prediction-meta";
+  [new Date(item.time).toLocaleString(),item.interval||"Timeframe unknown",item.zone||"No zone",item.price?"Zone estimate: "+fmt(item.price):"No price estimate","John’s bag: "+(item.bag||"—")].forEach(v=>{const tag=document.createElement("span");tag.textContent=v;meta.appendChild(tag);});
+  card.appendChild(meta);
+  const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
+  const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
+  const select=document.createElement("button");select.type="button";select.textContent="Read this prediction / show on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);if(item.price){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};card.appendChild(select);
+  $("predictionhistory").appendChild(card);
  });
 }
 function generatePrediction(force=false){
  if(!force&&Date.now()-lastPredictionAt<600000)return;
  const p=makeMarketPrediction();if(!p)return;
- lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>24)predictionHistory.shift();
- selectedPrediction=p;renderPrediction(p);draw();
+ lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
+ selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
  log("New 10-minute educational market scenario recorded: "+p.zone+".");
 }
 function formatEta(ms){
@@ -411,6 +454,6 @@ $("chartfull").onclick=async()=>{try{if(!document.fullscreenElement)await $(".ch
 document.addEventListener("fullscreenchange",()=>{$("chartfull").textContent=document.fullscreenElement?"Exit expanded chart":"Expand chart";draw();});
 $("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
 window.addEventListener("resize",draw);
-$("showprediction").onclick=()=>{if(selectedPrediction){draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
-restoreState();state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),15000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
+$("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
+restoreState();loadPredictionHistory();$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),15000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
