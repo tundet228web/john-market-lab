@@ -75,6 +75,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
+ <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
  <div class="decision"><span class="pill">CHART SCENARIO MAP · EDUCATIONAL ONLY</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Observation zone</span><b id="watchzone">—</b></div><div class="metric"><span>Scenario objective</span><b id="scenariotarget">—</b></div><div class="metric"><span>Invalidation reference</span><b id="scenarioinvalid">—</b></div><div class="metric"><span>Scenario status</span><b id="scenariostatus">Waiting</b></div></div><div class="muted" id="scenarioreason" style="margin-top:9px">These are chart-study reference levels, not entry, take-profit or stop-loss instructions. They do not provide a win-rate guarantee.</div></div>
@@ -152,11 +153,11 @@ let selectedPrediction=null;
 let chartScenarioLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
-function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
-function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
-function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
+function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
 function restoreState(){try{let store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(!Object.keys(store).length){const legacy=JSON.parse(localStorage.getItem("johnMarketLab:v2")||"null");if(legacy&&legacy.marketKey){store[legacy.marketKey]=legacy;store.selectedSymbol=legacy.symbol;store.selectedInterval=legacy.interval;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}}if(store.selectedSymbol)$("symbol").value=store.selectedSymbol;if(store.selectedInterval)$("interval").value=store.selectedInterval;state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;restoreMarketState(state.marketKey);}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
@@ -483,6 +484,16 @@ function evaluate(){
    state.processedTradeIds.add(t.id);
   }
  }
+ if(state.nextBag){
+  const nb=state.nextBag;
+  for(const t of state.trades){
+   if(t.t>=nb.startedAt&&!state.nextBagTradeIds.has(t.id)){
+    const qualifies=(nb.direction===1&&t.buy)||(nb.direction===-1&&!t.buy);
+    if(qualifies){nb.raw+=t.p*t.q;nb.occupancy=Math.min(nb.raw,nb.capacity||0);}
+    state.nextBagTradeIds.add(t.id);
+   }
+  }
+ }
  const progress=journeyProgress();
  // Historical replay calibrates locked capacity; only qualifying live trades
  // observed after this journey began are added to the current bag.
@@ -498,10 +509,30 @@ function evaluate(){
  let mode="TRAVELLING · COLLECTING";
  const last=lastClosed,blockTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice),blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="John completed the journey — preparing the next market cycle";reason="The bag reached its full physical occupancy and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John filled the current bag capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextAssessment=assessMarketDirection(),nextDirection=nextAssessment.direction;const nextCapacity=nextDirection!==0?adaptiveCapacity(nextDirection,flow()):0;if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for a clear shared market reading and fresh visible order-book depth.");}}},2500);}}
+ else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="Previous journey completed — observing for a reversal and collecting the next bag";reason="The previous bag is fully distributed and the destination was reached. This is journey completion, not proof of reversal. The next bag is collected separately from newly observed opposing-side trades.";mode="JOURNEY COMPLETE · NEXT BAG";if(!j.completed){j.completed=true;const nextDirection=-j.direction,nextCapacity=adaptiveCapacity(nextDirection,flow());state.nextBag={direction:nextDirection,capacity:Math.max(0,nextCapacity),occupancy:0,raw:0,startedAt:Date.now(),status:"OBSERVING",createdAt:Date.now()};state.nextBagTradeIds=new Set();log("Previous journey completed. A separate next bag is now observing newly collected opposing-side orders.");}}
  else if(blockTouched&&!full){action=blockBroken?"Journey incomplete — destination level crossed":"Journey incomplete — destination level tested";reason=blockBroken?"Price crossed and closed beyond the estimated destination zone before capacity completion. The model will not start a new journey.":"Price tested the estimated destination zone before capacity completion. The model will not start a new journey.";mode=blockBroken?"DESTINATION CROSSED · INCOMPLETE":"DESTINATION TEST · INCOMPLETE";}
  else if(reached&&!full){action="Destination reached, but the journey is not complete";reason="The current bag still has remaining capacity. No new journey or reversal is permitted.";mode="DESTINATION · INCOMPLETE";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached.";mode="CAPACITY COMPLETE · WAITING";}
+ $("previousjourneystatus").textContent=j.completed?"100% · distributed":"In progress";
+ const nb=state.nextBag,nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
+ let reversalConfirmed=false,reversalText="Not confirmed",reversalReason="Waiting for the previous journey to complete.";
+ if(nb){
+  const structureBreak=!!lastForReversal&&priorForReversal.length>=3&&(nb.direction===1?lastForReversal.c>Math.max(...priorForReversal.map(c=>c.h)):lastForReversal.c<Math.min(...priorForReversal.map(c=>c.l)));
+  reversalConfirmed=nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak;
+  reversalText=reversalConfirmed?"Confirmed on selected timeframe":"Not confirmed";
+  reversalReason="New direction: "+(nb.direction===1?"buyers":"sellers")+". "+(nbAssessment.ready?"Current timeframe: "+(nbAssessment.direction===nb.direction?"supports the new direction":"does not yet support the new direction")+". ":"Waiting for indicator history. ")+(structureBreak?"A completed candle broke the recent opposing swing.":"No completed-candle structure break yet.")+" This is a timeframe-local observation; other timeframes may disagree.";
+  nb.status=reversalConfirmed?"REVERSAL CONFIRMED":"COLLECTING / OBSERVING";
+ }
+ $("reversalstatus").textContent=reversalText;
+ $("reversalreason").textContent=reversalReason;
+ $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
+ $("nextbagorigin").textContent=nb?(nb.direction===1?"New buyers’ orders · after prior completion":"New sellers’ orders · after prior completion"):"Waiting for previous journey completion";
+ $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"Awaiting depth";
+ $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · new bag is separate":"Fresh opposing-side capacity unavailable";
+ $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
+ if(nb&&nb.capacity>0&&nb.occupancy>=nb.capacity*.999&&reversalConfirmed){
+  $("nextbagremaining").textContent="100% collected · waiting for broader timeframe agreement";
+ }
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent="Journey capacity (locked)";
  const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked for this journey · 70% historical 5-candle replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows) + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
