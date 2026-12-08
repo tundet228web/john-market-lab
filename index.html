@@ -176,7 +176,7 @@ function renderPrediction(p){
  }else{
   $("predbias").textContent="Waiting for data";$("predzone").textContent="—";$("predprice").textContent="—";$("predbag").textContent="—";$("predreason").textContent="No prediction has been recorded yet.";$("showprediction").disabled=true;
  }
- $("predictioncount").textContent=predictionHistory.length+" saved reading"+(predictionHistory.length===1?"":"s");
+ const legacyPredictionCount=$("predictioncount");if(legacyPredictionCount)legacyPredictionCount.textContent=predictionHistory.length+" saved reading"+(predictionHistory.length===1?"":"s");
  renderPredictionPageHistory();
  $("predictionhistory").innerHTML="";
  if(!predictionHistory.length){$("predictionhistory").textContent="No recorded scenarios yet. The first reading appears after enough market data is available.";return;}
