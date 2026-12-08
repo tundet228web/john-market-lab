@@ -523,6 +523,7 @@ function evaluate(){
  }
  if(state.nextBag){
   const nb=state.nextBag;
+  if(!(nb.capacity>0)&&state.globalSnapshotsReady){const freshCapacity=adaptiveCapacity(nb.direction,flow());if(freshCapacity>0)nb.capacity=freshCapacity;}
   for(const t of state.trades){
    if(t.t>=nb.startedAt&&!state.nextBagTradeIds.has(t.id)){
     const qualifies=(nb.direction===1&&t.buy)||(nb.direction===-1&&!t.buy);
@@ -530,6 +531,7 @@ function evaluate(){
     state.nextBagTradeIds.add(t.id);
    }
   }
+  nb.occupancy=nb.capacity>0?Math.min(nb.raw,nb.capacity):0;
  }
  const progress=journeyProgress();
  // Historical replay calibrates locked capacity; only qualifying live trades
