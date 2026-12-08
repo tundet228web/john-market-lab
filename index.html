@@ -32,17 +32,18 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 <aside class="panel">
  <h2>John — automatic state</h2>
  <div class="metrics">
-  <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
+  <div class="metric"><span>Current bag occupancy</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
   <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
   <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small>Locked capacity minus collected orders</small></div>
   <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
-  <div class="metric"><span>Journey progress (price + time)</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
+  <div class="metric"><span>Journey capacity processed</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
+ <div class="decision"><span class="pill">CHART SCENARIO MAP · EDUCATIONAL ONLY</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Observation zone</span><b id="watchzone">—</b></div><div class="metric"><span>Scenario objective</span><b id="scenariotarget">—</b></div><div class="metric"><span>Invalidation reference</span><b id="scenarioinvalid">—</b></div><div class="metric"><span>Scenario status</span><b id="scenariostatus">Waiting</b></div></div><div class="muted" id="scenarioreason" style="margin-top:9px">These are chart-study reference levels, not entry, take-profit or stop-loss instructions. They do not provide a win-rate guarantee.</div></div>
  <h2 style="margin-top:16px">Live order flow</h2>
  <div class="metrics">
   <div class="metric"><span>Taker buy notional (60s)</span><b id="buyvol">—</b></div>
@@ -60,16 +61,16 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John's bag uses observable trades and order-book depth from Binance, Bybit and OKX when available. DEX pool liquidity remains a separate reference and is not added to CEX order-book capacity. Coverage is partial, not every crypto order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated once from the average visible opposing-side notional depth available from Binance, Bybit and OKX, with a modest activity adjustment. That capacity is then locked for the entire journey and is not recalculated while John travels. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated once from the average visible opposing-side notional depth available from Binance, Bybit and OKX, with a modest activity adjustment. That capacity is then locked for the entire journey and is not recalculated while John travels. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy can rise or fall: aligned flow is modelled as collection, opposing flow during movement toward the destination as delivery, and opposing flow during movement away as a partial return. Journey capacity processed is tracked separately so deliveries do not erase completed work. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const STORAGE_KEY="johnMarketLab:markets:v1";
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
-function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
-function resetMarketState(){state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.processedTradeIds=new Set();}
-function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.processedTradeIds=new Set();}
+function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
 function restoreState(){try{let store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(!Object.keys(store).length){const legacy=JSON.parse(localStorage.getItem("johnMarketLab:v2")||"null");if(legacy&&legacy.marketKey){store[legacy.marketKey]=legacy;store.selectedSymbol=legacy.symbol;store.selectedInterval=legacy.interval;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}}if(store.selectedSymbol)$("symbol").value=store.selectedSymbol;if(store.selectedInterval)$("interval").value=store.selectedInterval;state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;restoreMarketState(state.marketKey);}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
@@ -128,7 +129,7 @@ function startJourney(direction,z,lockedCapacity){
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
  state.journey={startPrice:state.price,startedAt:Date.now(),direction,targetPrice};
- state.rawBag=0;state.bag=0;state.processedTradeIds=new Set();state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
+ state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
 }
 function journeyProgress(){
@@ -149,35 +150,41 @@ function evaluate(){
  const j=state.journey;
  for(const t of state.trades){
   if(!state.processedTradeIds.has(t.id)){
-   if((j.direction===1&&t.buy)||(j.direction===-1&&!t.buy))state.rawBag+=t.p*t.q;
+   const notional=t.p*t.q,aligned=(j.direction===1&&t.buy)||(j.direction===-1&&!t.buy);
+   const previous=state.lastProcessedPrice||j.startPrice;
+   const movedToward=j.direction===1?t.p>=previous:t.p<=previous;
+   if(aligned){state.rawBag+=notional;state.bag+=notional;state.journeyHandled+=notional;}
+   else if(movedToward){state.deliveryNotional+=notional;state.bag-=notional;state.journeyHandled+=notional;}
+   else{state.returnNotional+=notional;state.bag+=notional*.25;state.journeyHandled+=notional*.25;}
+   state.bag=clamp(state.bag,0,state.capacity);
+   state.lastProcessedPrice=t.p;
    state.processedTradeIds.add(t.id);
   }
  }
- const progress=journeyProgress(),allowed=state.capacity*progress.total;
- state.bag=Math.min(state.capacity,state.rawBag,allowed);
- const full=state.capacity>0&&state.bag>=state.capacity*.999;
+ const progress=journeyProgress(),capacityProgress=state.capacity>0?clamp(state.journeyHandled/state.capacity,0,1):0;
+ const full=state.capacity>0&&capacityProgress>=.999;
  const reached=j.direction===1?state.price>=j.targetPrice:state.price<=j.targetPrice;
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
  let reason="Capacity adapts to available visible CEX depth and recent trading activity. Bag progress combines 70% price distance and 30% elapsed journey time (up to 10 minutes).";
  let mode="TRAVELLING · COLLECTING";
  const last=state.candles.at(-1),blockTouched=j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice,blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="The bag is full and the destination has been reached. A reversal is eligible to be monitored, but is not confirmed or guaranteed.";mode="DESTINATION · BAG FULL";}
- else if(blockTouched&&!full){action=blockBroken?"Bag incomplete — order-block break risk":"Bag incomplete — liquidity-sweep risk";reason=blockBroken?"Price crossed and closed beyond the destination block while the bag was incomplete. Reversal is blocked.":"Price probed the destination block while the bag was incomplete. Reversal is blocked; this is marked as a possible liquidity sweep.";mode=blockBroken?"ORDER BLOCK BREAK · BAG NOT FULL":"LIQUIDITY SWEEP · BAG NOT FULL";}
- else if(reached&&!full){action="Destination reached, but reversal is blocked until the bag is full";reason="John has not collected the full locked capacity. No reversal condition is allowed.";mode="DESTINATION · BAG NOT FULL";}
- else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
+ else if(reached&&full){action="John completed the journey — preparing the next market cycle";reason="The locked journey capacity has been processed and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John completed the locked journey capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextDirection=pressure>.53?1:pressure<.47?-1:(j.direction===1?-1:1);const nextCapacity=adaptiveCapacity(nextDirection,flow());if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for fresh visible order-book depth.");}}},2500);}}
+ else if(blockTouched&&!full){action=blockBroken?"Journey incomplete — destination level crossed":"Journey incomplete — destination level tested";reason=blockBroken?"Price crossed and closed beyond the estimated destination zone before capacity completion. The model will not start a new journey.":"Price tested the estimated destination zone before capacity completion. The model will not start a new journey.";mode=blockBroken?"DESTINATION CROSSED · INCOMPLETE":"DESTINATION TEST · INCOMPLETE";}
+ else if(reached&&!full){action="Destination reached, but the journey is not complete";reason="The locked journey capacity has not yet been processed. No new journey or reversal is permitted.";mode="DESTINATION · INCOMPLETE";}
+ else if(full){action="Journey capacity is complete — waiting for the destination zone";reason="John has processed the locked journey capacity. No new journey starts until the destination is reached.";mode="CAPACITY COMPLETE · WAITING";}
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent=j.direction===1?"Sellers’ Market Capacity (locked)":"Buyers’ Market Capacity (locked)";
  $("depthstatus").textContent=state.capacityLocked?"Fixed for this journey · calculated from "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" available CEX books":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
- $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% of capacity · raw qualifying flow "+fmt(state.rawBag):"Waiting for visible depth";
+ $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% currently occupied · collected "+fmt(state.rawBag):"Waiting for visible depth";
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
  $("destinationdetail").textContent=j.direction===1?"Heading towards the estimated supply zone":"Heading towards the estimated demand zone";
- $("journeyprogress").textContent=(progress.total*100).toFixed(1)+"%";
- $("journeydetail").textContent="Price distance "+(progress.distance*100).toFixed(1)+"% · time "+(progress.time*100).toFixed(1)+"%";
+ $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
+ $("journeydetail").textContent="Capacity processed "+(capacityProgress*100).toFixed(1)+"% · price distance "+(progress.distance*100).toFixed(1)+"%";
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
  $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · Binance depth "+(d.ratio*100).toFixed(0)+"% bids";
- $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);
+ $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=state.candles.map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=pressure>.53&&state.price>=ema21,bearish=pressure<.47&&state.price<=ema21;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
 }
@@ -197,7 +204,6 @@ function connectBackground(sym){
  ws.onopen=()=>setStatus(true,"Background order collector connected");
  ws.onmessage=e=>{try{const m=JSON.parse(e.data),stream=m.stream||"",v=m.data||m;
  if(stream.includes("@aggTrade")){const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
- if(state.journey&&((state.journey.direction===1&&t.buy)||(state.journey.direction===-1&&!t.buy)))state.rawBag+=t.p*t.q;
  updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);}
  else if(stream.includes("@depth20"))state.book={bids:v.bids||[],asks:v.asks||[]};
  }catch(err){console.error("Background stream error",err);}};
