@@ -46,8 +46,15 @@ export default async function handler(req, res) {
       "Evidence: " + clean(body.evidence, 700),
       "Scenario: " + clean(body.thesis, 500),
       "Alignment: " + clean(body.alignment, 300),
+      "Top-down timeframe review: " + clean(body.topDown, 900),
+      "Previous journey / reversal: " + clean(body.reversalStatus, 100),
+      "Next bag: " + clean(body.nextBag, 160),
       "",
-      "Automatically generated educational observation only — uncertain, not a trading instruction."
+      "Entry observation region: " + clean(body.entryStudy, 120),
+      "Take-profit / destination study region: " + clean(body.targetStudy, 120),
+      "Stop-loss / structure invalidation reference: " + clean(body.invalidationStudy, 120),
+      "",
+      "Automatically generated educational chart-study references only — uncertain, not trading instructions or guaranteed outcomes."
     ].join("\n");
   } else {
     const capacity = Number(body.capacity);
