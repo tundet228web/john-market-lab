@@ -112,6 +112,7 @@ main#dashboardPage{margin-left:238px}
  <h2>John — automatic state</h2>
  <div class="metrics">
   <div class="metric"><span>Historical replay · saved research</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Historical candle estimates, separate from live bag occupancy.</small></div>
+  <div class="metric"><span>Estimated starting occupancy · historical model</span><b id="baselineoccupancy">Calculating from selected timeframe…</b><small id="baselinedetail">A separate historical estimate. It is not live-collected inventory and does not fill the live bag.</small><div class="bar"><i id="baselinebar"></i></div></div>
   <div class="metric"><span>Historical quote volume</span><b id="replayvolume">—</b><small id="replayvolumeDetail">Waiting for saved replay data.</small></div>
   <div class="metric"><span>Estimated historical taker-buy share</span><b id="replaybuyshare">—</b><small id="replayflowdetail">Derived from Binance candle aggregates; not complete order flow.</small></div>
   <div class="metric"><span>Historical candles processed</span><b id="replaybars">—</b><small id="replayrange">Replay period not loaded.</small></div>
@@ -231,7 +232,7 @@ let demandOrderBlockLevels=null;
 let supplyOrderBlockLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
 function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,inventoryTest:state.inventoryTest,capacityLocked:state.capacityLocked,historicalReplay:state.historicalReplay,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
 function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;}
@@ -254,6 +255,7 @@ async function restoreRemoteMarketState(key,loadId){
    if(remoteAt>localAt&&remoteHasJourney)restoreMarketState(key);
    else state.historicalReplay=merged.historicalReplay||null;
    renderHistoricalReplay();
+   calculateHistoricalBaseline();renderHistoricalBaseline();
   }
   log("Synced saved John state and historical replay for "+parts[0].toUpperCase()+" "+parts[1]+".");
  }catch(error){console.warn("Remote John state restore unavailable:",error);}
@@ -753,6 +755,53 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
  const sw=swingStructureAnalysis(assessment&&assessment.direction?assessment.direction:0);swingOrderBlockLevels=sw&&sw.ob?{low:sw.ob.low,high:sw.ob.high,direction:sw.direction}:null;$("swingclass").textContent=sw?sw.classification:"Waiting for structure";$("swingbreak").textContent=sw&&sw.breakLevel?fmt(sw.breakLevel):"No confirmed break";$("swingretracement").textContent=sw&&sw.retracement!==null?sw.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=sw&&sw.ob?fmt(sw.ob.low)+" – "+fmt(sw.ob.high):"Not identified";$("swingdetail").textContent=sw?sw.detail:"Waiting for enough closed candles and a directional swing.";
 }
+function calculateHistoricalBaseline(){
+ const c=closedCandles().slice(-180),windowSize=12;
+ if(c.length<windowSize*2){state.historicalBaseline=null;return null;}
+ const recent=c.slice(-windowSize),net=recent.at(-1).c-recent[0].o;
+ if(!Number.isFinite(net)||Math.abs(net)<1e-12){state.historicalBaseline=null;return null;}
+ const direction=net>0?1:-1;
+ let pivot=0;
+ for(let i=1;i<recent.length;i++){
+  if(direction===1?recent[i].l<recent[pivot].l:recent[i].h>recent[pivot].h)pivot=i;
+ }
+ const directionalNotional=bar=>{
+  const quote=Number(bar.quoteVolume)||(Number(bar.c)*Number(bar.v))||0;
+  const buy=clamp(Number(bar.takerBuyQuoteVolume)||0,0,quote);
+  return direction===1?buy:Math.max(0,quote-buy);
+ };
+ let occupancy=0;
+ for(let i=pivot+1;i<recent.length;i++)occupancy+=directionalNotional(recent[i]);
+ const calibration=historicalFlowCalibration(direction);
+ let capacity=Number(calibration.value)||0,method=calibration.method||"Historical directional-volume estimate";
+ if(!(capacity>0)){
+  const windows=[];
+  for(let i=0;i<=c.length-windowSize;i++){
+   const total=c.slice(i,i+windowSize).reduce((sum,bar)=>sum+directionalNotional(bar),0);
+   if(total>0&&Number.isFinite(total))windows.push(total);
+  }
+  windows.sort((a,b)=>a-b);
+  if(windows.length){const mid=Math.floor(windows.length/2);capacity=windows.length%2?windows[mid]:(windows[mid-1]+windows[mid])/2;}
+  method="Fallback median of historical 12-candle directional-volume windows";
+ }
+ if(!(capacity>0)||!Number.isFinite(occupancy)){state.historicalBaseline=null;return null;}
+ const estimated=Math.min(capacity,Math.max(0,occupancy));
+ state.historicalBaseline={direction,occupancy:estimated,capacity,percent:capacity?estimated/capacity*100:0,bars:recent.length-pivot-1,method,calculatedAt:Date.now()};
+ return state.historicalBaseline;
+}
+function renderHistoricalBaseline(){
+ const b=state.historicalBaseline,put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ const bar=$("baselinebar");
+ if(!b){
+  put("baselineoccupancy","Not enough directional history");
+  put("baselinedetail","Waiting for at least 24 completed candles with measurable directional volume.");
+  if(bar)bar.style.width="0%";
+  return;
+ }
+ put("baselineoccupancy",fmtUSD(b.occupancy)+" / "+fmtUSD(b.capacity));
+ put("baselinedetail",(b.direction===1?"Bullish":"Bearish")+" historical leg · "+b.percent.toFixed(1)+"% estimated · "+b.bars+" candles since recent swing extreme. "+b.method+". Estimate only; live bag remains separate.");
+ if(bar)bar.style.width=clamp(b.percent,0,100)+"%";
+}
 function renderHistoricalReplay(){
  const r=state.historicalReplay;
  const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
@@ -777,6 +826,7 @@ function renderHistoricalReplay(){
 }
 function evaluate(){
  renderHistoricalReplay();
+ calculateHistoricalBaseline();renderHistoricalBaseline();
  if(state.candles.length<10){renderIdleAutomaticState("John is waiting for enough completed market candles.");return;}
  const z=zoneLevels();if(!z){renderIdleAutomaticState("John is waiting for enough candle history to calculate demand and supply zones.");return;}
  const f=flow(),d=depth(),assessment=assessMarketDirection(),direction=assessment.direction;
@@ -962,6 +1012,7 @@ async function load(){
   if(!res.ok)throw Error("Candle request failed: "+res.status);
   const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],quoteVolume:+k[7]||0,takerBuyQuoteVolume:+k[10]||0}));
+  calculateHistoricalBaseline();renderHistoricalBaseline();
   markFeed("candles","online","Historical snapshot loaded: "+rows.length+" candles for "+interval+".");
   state.price=state.candles.at(-1).c;
   $("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;
