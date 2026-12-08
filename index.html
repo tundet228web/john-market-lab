@@ -196,6 +196,7 @@ main#dashboardPage{margin-left:238px}
 const $=id=>document.getElementById(id);
 const STORAGE_KEY="johnMarketLab:markets:v1";
 let chartZoom=1;
+let chartPan=0; // number of candles shifted back from the latest candle
 let predictionHistory=[];
 let selectedPrediction=null;
 let chartScenarioLevels=null;
@@ -545,7 +546,7 @@ function depth(){
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom)),c=state.candles.slice(-visible);ctx.clearRect(0,0,w,h);
+ const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom)),end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);ctx.clearRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for candle data…",20,30);return;}
  const levelValues=chartScenarioLevels?[chartScenarioLevels.observation,chartScenarioLevels.objective,chartScenarioLevels.invalidation]:[];const blockValues=[demandOrderBlockLevels,supplyOrderBlockLevels].filter(Boolean).flatMap(v=>[v.low,v.high]);let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity,selectedPrediction?.price||Infinity,...levelValues,...blockValues),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity,selectedPrediction?.price||-Infinity,...levelValues,...blockValues);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
  const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
@@ -866,7 +867,7 @@ async function load(){
 $("symbol").onchange=load;$("interval").onchange=()=>{if($("predictionInterval"))$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value;load();};$("refresh").onclick=load;
 $("zoomin").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
 $("zoomout").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
-$("zoomreset").onclick=()=>{chartZoom=1;draw();};
+$("zoomreset").onclick=()=>{chartZoom=1;chartPan=0;draw();};
 function updateChartPageInfo(){
  const host=$("chartPageMarket");if(!host)return;
  const count=state.candles.length,price=state.price?fmt(state.price):"price unavailable";
@@ -903,11 +904,32 @@ $("chartfull").onclick=openChartPage;
 $("chartPageBack").onclick=closeChartPage;
 $("chartPageZoomIn").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
 $("chartPageZoomOut").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
-$("chartPageZoomReset").onclick=()=>{chartZoom=1;draw();};
+$("chartPageZoomReset").onclick=()=>{chartZoom=1;chartPan=0;draw();};
 $("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
 let pinchStartDistance=0,pinchStartZoom=chartZoom;
 function touchDistance(touches){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;return Math.hypot(dx,dy);}
-$("chart").addEventListener("touchstart",e=>{if(e.touches.length===2){e.preventDefault();pinchStartDistance=touchDistance(e.touches);pinchStartZoom=chartZoom;}},{passive:false});
+// One-finger horizontal drag pans through candle history; vertical movement remains page scrolling.
+let chartDrag=null;
+$("chart").addEventListener("pointerdown",e=>{
+ if(e.pointerType==="touch"&&e.isPrimary===false){chartDrag=null;return;}
+ chartDrag={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false};
+ try{$("chart").setPointerCapture(e.pointerId);}catch(_){}
+});
+$("chart").addEventListener("pointermove",e=>{
+ if(!chartDrag||chartDrag.id!==e.pointerId)return;
+ const dx=e.clientX-chartDrag.lastX,dy=e.clientY-chartDrag.y;
+ if(!chartDrag.moved&&Math.abs(e.clientX-chartDrag.x)>5&&Math.abs(e.clientX-chartDrag.x)>Math.abs(dy)){chartDrag.moved=true;}
+ if(chartDrag.moved){
+  const rect=$("chart").getBoundingClientRect(),visible=Math.max(20,Math.floor(120/chartZoom)),perCandle=rect.width/visible;
+  chartPan=clamp(chartPan-dx/Math.max(1,perCandle),0,Math.max(0,state.candles.length-visible));
+  chartDrag.lastX=e.clientX;draw();
+ }
+});
+function finishChartDrag(e){if(chartDrag&&(!e||chartDrag.id===e.pointerId))chartDrag=null;}
+$("chart").addEventListener("pointerup",finishChartDrag);
+$("chart").addEventListener("pointercancel",finishChartDrag);
+$("chart").addEventListener("lostpointercapture",finishChartDrag);
+$("chart").addEventListener("touchstart",e=>{if(e.touches.length===2){chartDrag=null;e.preventDefault();pinchStartDistance=touchDistance(e.touches);pinchStartZoom=chartZoom;}},{passive:false});
 $("chart").addEventListener("touchmove",e=>{if(e.touches.length===2&&pinchStartDistance>0){e.preventDefault();chartZoom=clamp(pinchStartZoom*touchDistance(e.touches)/pinchStartDistance,.5,4);draw();}},{passive:false});
 $("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDistance=0;},{passive:true});
 
