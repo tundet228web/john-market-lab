@@ -75,6 +75,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
+ <div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
  <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
@@ -113,7 +114,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
  <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John compares observable Binance trades and visible order-book depth across Binance, Bybit and OKX when available. DEXScreener supplies a sample of matching DEX pools and 24-hour swap counts. DEX liquidity is not added to CEX order-book capacity, and DEX swap counts are not treated as live CEX orders. Coverage is partial, not every exchange, chain, order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy is the cumulative notional of qualifying live executed trades observed after the journey starts; historical replay calibrates that timeframe’s locked capacity and is never added to the live bag. Opposing flow is recorded separately as modelled delivery or return activity and never subtracts from the collected bag. Occupancy is not throttled by price distance. The bag remains capped at its locked capacity; only a completed journey can reset it. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy is the cumulative notional of qualifying live executed trades observed after the journey starts; historical replay calibrates that timeframe’s locked capacity using 12-candle windows, separating strong confirmed breaks of two-sided swing pivots from weak or unconfirmed moves; weak-window estimates are discounted and used only as a low-confidence fallback. The swing panel estimates retracement from the post-break extreme toward the last opposing candle as an order-block study zone. This is a heuristic, not a perfect reconstruction of institutional orders or a guarantee that price will return to that zone. Opposing flow is recorded separately as modelled delivery or return activity and never subtracts from the collected bag. Occupancy is not throttled by price distance. The bag remains capped at its locked capacity; only a completed journey can reset it. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
 <div id="predictionPage" style="display:none;max-width:1100px;margin:18px auto;padding:0 16px 24px">
  <section class="panel" id="predictionpanel">
@@ -170,6 +171,47 @@ function timeframeMs(){return TIMEFRAME_MS[$("interval").value]||900000;}
 function candleCloseTime(c){if($("interval").value==="1M"){const d=new Date(c.t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);}return c.t+timeframeMs();}
 function closedCandles(){const now=Date.now();return state.candles.filter(c=>candleCloseTime(c)<=now);}
 function zoneLevels(){const c=closedCandles().slice(-40);if(c.length<5)return null;const lows=c.map(x=>x.l),highs=c.map(x=>x.h);return {d:Math.min(...lows.slice(0,-2)),s:Math.max(...highs.slice(0,-2))};}
+function swingStructureAnalysis(direction,candles=closedCandles()){
+ const c=candles.slice(-120);if(c.length<12||!direction)return null;
+ const tr=[];for(let i=1;i<c.length;i++){const x=c[i],p=c[i-1];tr.push(Math.max(x.h-x.l,Math.abs(x.h-p.c),Math.abs(x.l-p.c)));}
+ const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,tr.length);if(!(atr>0))return null;
+ const highs=[],lows=[];
+ for(let i=2;i<c.length-2;i++){
+  if(c[i].h>c[i-1].h&&c[i].h>c[i-2].h&&c[i].h>=c[i+1].h&&c[i].h>=c[i+2].h)highs.push({i,p:c[i].h});
+  if(c[i].l<c[i-1].l&&c[i].l<c[i-2].l&&c[i].l<=c[i+1].l&&c[i].l<=c[i+2].l)lows.push({i,p:c[i].l});
+ }
+ let event=null;
+ if(direction===1){
+  for(const pivot of highs){for(let k=pivot.i+3;k<c.length;k++){if(c[k].c>pivot.p){const origin=lows.filter(x=>x.i<pivot.i).at(-1);if(!origin)continue;const priorBear=[];for(let n=origin.i+1;n<k;n++)if(c[n].c<c[n].o)priorBear.push({i:n,low:c[n].l,high:Math.max(c[n].o,c[n].c)});const ob=priorBear.at(-1)||{i:origin.i,low:c[origin.i].l,high:c[origin.i].o};const extreme=Math.max(...c.slice(k).map(x=>x.h));const displacement=extreme-origin.p;const strong=c[k].c>pivot.p+atr*.1&&displacement>=atr*1.25;const candidate={direction,breakLevel:pivot.p,breakIndex:k,origin:origin.p,extreme,ob,atr,strong,displacement};if(!event||candidate.breakIndex>event.breakIndex)event=candidate;break;}}}
+ }else{
+  for(const pivot of lows){for(let k=pivot.i+3;k<c.length;k++){if(c[k].c<pivot.p){const origin=highs.filter(x=>x.i<pivot.i).at(-1);if(!origin)continue;const priorBull=[];for(let n=origin.i+1;n<k;n++)if(c[n].c>c[n].o)priorBull.push({i:n,low:Math.min(c[n].o,c[n].c),high:c[n].h});const ob=priorBull.at(-1)||{i:origin.i,low:c[origin.i].o,high:c[origin.i].h};const extreme=Math.min(...c.slice(k).map(x=>x.l));const displacement=origin.p-extreme;const strong=c[k].c<pivot.p-atr*.1&&displacement>=atr*1.25;const candidate={direction,breakLevel:pivot.p,breakIndex:k,origin:origin.p,extreme,ob,atr,strong,displacement};if(!event||candidate.breakIndex>event.breakIndex)event=candidate;break;}}}
+ }
+ if(!event)return {classification:"NO CONFIRMED BOS",breakLevel:null,retracement:null,ob:null,detail:"Price has moved, but no completed candle has closed beyond a confirmed two-sided swing pivot in this direction. Treat the move as weak/unconfirmed."};
+ const now=state.price||c.at(-1).c;
+ const denominator=direction===1?event.extreme-event.ob.high:event.ob.low-event.extreme;
+ const retracement=denominator>0?(direction===1?(event.extreme-now)/denominator:(now-event.extreme)/denominator)*100:null;
+ return {...event,classification:event.strong?"STRONG BOS":"WEAK BOS",retracement:Number.isFinite(retracement)?clamp(retracement,0,200):null,
+ detail:(event.strong?"A completed candle broke confirmed structure with meaningful displacement.":"A structure break occurred, but displacement did not meet the strong-swing threshold.")+" Retracement is measured from the post-break extreme toward the last opposing candle (the order-block study zone)."};
+}
+function windowSwingClass(w,direction){
+ if(w.length<8)return "weak";
+ const ranges=w.map(x=>x.h-x.l),atr=ranges.reduce((a,b)=>a+b,0)/ranges.length;
+ if(!(atr>0))return "weak";
+ for(let i=2;i<w.length-2;i++){
+  const pivot=direction===1?w[i].h>w[i-1].h&&w[i].h>w[i-2].h&&w[i].h>=w[i+1].h&&w[i].h>=w[i+2].h:w[i].l<w[i-1].l&&w[i].l<w[i-2].l&&w[i].l<=w[i+1].l&&w[i].l<=w[i+2].l;
+  if(!pivot)continue;
+  const level=direction===1?w[i].h:w[i].l;
+  for(let k=i+3;k<w.length;k++){
+   const broken=direction===1?w[k].c>level:w[k].c<level;
+   if(!broken)continue;
+   const origin=direction===1?Math.min(...w.slice(0,i).map(x=>x.l)):Math.max(...w.slice(0,i).map(x=>x.h));
+   const extreme=direction===1?Math.max(...w.slice(k).map(x=>x.h)):Math.min(...w.slice(k).map(x=>x.l));
+   const displacement=direction===1?extreme-origin:origin-extreme;
+   return displacement>=atr*1.25&&(direction===1?w[k].c>level+atr*.1:w[k].c<level-atr*.1)?"strong":"weak";
+  }
+ }
+ return "weak";
+}
 function studyPriceRegions(direction,z){
  if(!z||!direction)return null;
  const candles=closedCandles().slice(-40);if(candles.length<14)return null;
@@ -416,31 +458,27 @@ function updateOutlook(){
 function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function bookNotional(levels){return (levels||[]).slice(0,50).reduce((sum,x)=>sum+(Number(x[0])*Number(x[1])||0),0);}
 function historicalFlowCalibration(direction){
- // Replay closed-candle history in this timeframe as independent five-candle
- // journey windows. Only windows whose close-to-close movement agrees with the
- // tested direction contribute to the primary capacity estimate.
- const candles=closedCandles().slice(-120),windowSize=5;
- if(candles.length<windowSize*2)return {value:0,samples:0,windowSize,method:"Waiting for enough closed candles"};
- const aligned=[],all=[];
+ // Replay 12-candle windows and separate confirmed strong BOS moves from
+ // weak/unconfirmed moves. Only strong-BOS windows drive the preferred estimate.
+ const candles=closedCandles().slice(-180),windowSize=12;
+ if(candles.length<windowSize*2)return {value:0,samples:0,strongSamples:0,weakSamples:0,windowSize,method:"Waiting for enough closed candles"};
+ const strong=[],weak=[];
  for(let i=0;i<=candles.length-windowSize;i++){
-  const w=candles.slice(i,i+windowSize);let total=0,range=0;
+  const w=candles.slice(i,i+windowSize);let total=0;
   for(const c of w){
    const quote=Number(c.quoteVolume)||(Number(c.c)*Number(c.v))||0;
    const buy=Math.max(0,Math.min(quote,Number(c.takerBuyQuoteVolume)||0));
    total+=direction===1?buy:Math.max(0,quote-buy);
-   range+=Math.max(0,Number(c.h)-Number(c.l));
   }
   if(!(total>0)||!Number.isFinite(total))continue;
-  all.push(total);
-  const move=direction===1?w[w.length-1].c-w[0].o:w[0].o-w[w.length-1].c;
-  const averageRange=range/windowSize;
-  if(move>averageRange*.10)aligned.push(total);
+  const move=direction===1?w.at(-1).c-w[0].o:w[0].o-w.at(-1).c;
+  if(move<=0)continue;
+  (windowSwingClass(w,direction)==="strong"?strong:weak).push(total);
  }
- const pool=aligned.length>=5?aligned:all;
- if(!pool.length)return {value:0,samples:0,windowSize,method:"No usable historical directional-volume windows"};
- pool.sort((a,b)=>a-b);
- const mid=Math.floor(pool.length/2),median=pool.length%2?pool[mid]:(pool[mid-1]+pool[mid])/2;
- return {value:median,samples:pool.length,alignedSamples:aligned.length,windowSize,method:(aligned.length>=5?"Median directional executed quote volume from replayed five-candle windows that moved in the tested direction":"Median directional executed quote volume from all replayed five-candle windows; too few aligned moves")};
+ const median=arr=>{if(!arr.length)return 0;const a=arr.slice().sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;};
+ const strongMedian=median(strong),weakMedian=median(weak);
+ const value=strong.length>=3?strongMedian:(weak.length>=3?weakMedian*.75:0);
+ return {value,samples:strong.length>=3?strong.length:weak.length,strongSamples:strong.length,weakSamples:weak.length,windowSize,method:strong.length>=3?"Median directional volume from confirmed strong-BOS historical windows":weak.length>=3?"Low-confidence fallback: weak/unconfirmed directional windows discounted 25%; fewer than three strong BOS samples":"Insufficient qualifying historical swing windows"};
 }
 function adaptiveCapacity(direction,f){
  const side=direction===1?"asks":"bids";
@@ -453,7 +491,7 @@ function adaptiveCapacity(direction,f){
  const depthCapacity=avgDepth*clamp(0.85+activityRatio*0.15,0.75,1.5);
  const history=historicalFlowCalibration(direction);
  const capacity=history.value>0?history.value*.7+depthCapacity*.3:depthCapacity;
- lastCapacityCalibration={historicalCapacity:history.value,historySamples:history.samples,windowSize:history.windowSize,depthCapacity,capacity,method:history.method};
+ lastCapacityCalibration={historicalCapacity:history.value,historySamples:history.samples,strongSamples:history.strongSamples||0,weakSamples:history.weakSamples||0,windowSize:history.windowSize,depthCapacity,capacity,method:history.method};
  return capacity;
 }
 async function sendJourneyTelegramAlert(type,j){
@@ -531,6 +569,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"—";
  $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining":"New capacity not available";
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
+ const sw=swingStructureAnalysis(assessment&&assessment.direction?assessment.direction:1);$("swingclass").textContent=sw?sw.classification:"Waiting for structure";$("swingbreak").textContent=sw&&sw.breakLevel?fmt(sw.breakLevel):"No confirmed break";$("swingretracement").textContent=sw&&sw.retracement!==null?sw.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=sw&&sw.ob?fmt(sw.ob.low)+" – "+fmt(sw.ob.high):"Not identified";$("swingdetail").textContent=sw?sw.detail:"Waiting for enough closed candles and a directional swing.";
 }
 function evaluate(){
  if(state.candles.length<10){renderIdleAutomaticState("John is waiting for enough completed market candles.");return;}
@@ -612,7 +651,7 @@ function evaluate(){
  }
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent="Journey capacity (locked)";
- const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked for this journey · 70% historical 5-candle replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows) + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
+ const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
  $("bagorigin").textContent="Bag source: "+(j.direction===1?"BUYERS’ BAG · collected from buy-side trades":"SELLERS’ BAG · collected from sell-side trades");$("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% occupied · live qualifying collection "+fmtUSD(state.rawBag)+" · historical replay calibrates capacity":"Waiting for visible depth";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
@@ -623,6 +662,7 @@ function evaluate(){
  $("pressure").textContent=direction===1?"BUYERS":direction===-1?"SELLERS":"BALANCED";
  $("pressdetail").textContent="Shared model score "+assessment.score.toFixed(2)+" · taker buys "+(f.ratio*100).toFixed(0)+"% · visible CEX bid share "+(d.ratio*100).toFixed(0)+"% across "+d.venues+" venue(s)";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=closedCandles().map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=direction===1,bearish=direction===-1;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;chartScenarioLevels={observation:watch,objective,invalidation,bias:bullish?"BULLISH":bearish?"BEARISH":"MIXED"};$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
+ const swing=swingStructureAnalysis(j.direction);$("swingclass").textContent=swing?swing.classification:"Waiting for structure";$("swingbreak").textContent=swing&&swing.breakLevel?fmt(swing.breakLevel):"No confirmed break";$("swingretracement").textContent=swing&&swing.retracement!==null?swing.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=swing&&swing.ob?fmt(swing.ob.low)+" – "+fmt(swing.ob.high):"Not identified";$("swingdetail").textContent=swing?swing.detail:"Waiting for enough closed candles and a directional swing.";
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook();
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
 }
