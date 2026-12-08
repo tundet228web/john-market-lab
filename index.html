@@ -141,6 +141,8 @@ async function sendJourneyTelegramAlert(type,j){
  const sentKey=type==="capacity"?"capacityAlertSent":"completionAlertSent";
  const pendingKey=type==="capacity"?"capacityAlertPending":"completionAlertPending";
  if(!j||j[sentKey]||j[pendingKey])return;
+ const retryKey=type==="capacity"?"capacityAlertRetryAfter":"completionAlertRetryAfter";
+ if(Number(j[retryKey])>Date.now())return;
  j[pendingKey]=true;saveState();
  try{
   const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
@@ -148,9 +150,14 @@ async function sendJourneyTelegramAlert(type,j){
    direction:j.direction===1?"Demand to supply":"Supply to demand",
    capacity:state.capacity,occupancy:state.bag,target:j.targetPrice
   })});
-  if(!response.ok)throw new Error("Telegram alert endpoint returned "+response.status);
-  j[sentKey]=true;log(type==="capacity"?"Telegram alert sent: bag capacity reached.":"Telegram alert sent: journey completed.");
- }catch(e){log("Telegram alert not sent: "+e.message);j[sentKey]=false;}
+  let result={};try{result=await response.json();}catch(e){}
+  if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
+  j[sentKey]=true;j[retryKey]=0;log(type==="capacity"?"Telegram alert sent: bag capacity reached.":"Telegram alert sent: journey completed.");
+ }catch(e){
+  j[retryKey]=Date.now()+60000;
+  log("Telegram alert not sent: "+e.message+". Retrying in 60 seconds.");
+  j[sentKey]=false;
+ }
  finally{j[pendingKey]=false;saveState();}
 }
 function startJourney(direction,z,lockedCapacity){
