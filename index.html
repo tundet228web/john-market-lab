@@ -546,7 +546,7 @@ function depth(){
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom)),end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);ctx.clearRect(0,0,w,h);
+ const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom));chartPan=clamp(chartPan,0,Math.max(0,state.candles.length-visible));const end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);ctx.clearRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for candle data…",20,30);return;}
  const levelValues=chartScenarioLevels?[chartScenarioLevels.observation,chartScenarioLevels.objective,chartScenarioLevels.invalidation]:[];const blockValues=[demandOrderBlockLevels,supplyOrderBlockLevels].filter(Boolean).flatMap(v=>[v.low,v.high]);let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity,selectedPrediction?.price||Infinity,...levelValues,...blockValues),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity,selectedPrediction?.price||-Infinity,...levelValues,...blockValues);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
  const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
@@ -857,7 +857,7 @@ async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(
 async function load(){
  saveState();closeSockets();const sym=$("symbol").value.toLowerCase(),interval=$("interval").value,marketKey=sym+"|"+interval,sameMarket=state.marketKey===marketKey,previousSymbol=state.marketKey?state.marketKey.split("|")[0]:null;if(previousSymbol&&previousSymbol!==sym){stopBackground();state.trades=[];state.book={bids:[],asks:[]};state.price=0;}
  state.candles=[];state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
- if(!sameMarket){state.marketKey=marketKey;restoreMarketState(marketKey);}
+ if(!sameMarket){chartPan=0;state.marketKey=marketKey;restoreMarketState(marketKey);}
  setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=1000");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],quoteVolume:+k[7]||0,takerBuyQuoteVolume:+k[10]||0}));state.price=state.candles.at(-1).c;
