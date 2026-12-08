@@ -278,6 +278,25 @@ function renderPrediction(p){
   $("predictionhistory").appendChild(card);
  });
 }
+let predictionTelegramPending=false;
+async function sendPredictionTelegramAlert(p){
+ if(!p||predictionTelegramPending)return;
+ const sentKey=STORAGE_KEY+":telegram-prediction:"+p.id;
+ try{if(localStorage.getItem(sentKey)==="sent")return;}catch(e){}
+ predictionTelegramPending=true;
+ try{
+  const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+   type:"prediction",symbol:p.symbol,timeframe:p.interval,
+   bias:p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed conditions",
+   zone:p.zone,price:p.price,bag:p.bag,evidence:p.why,thesis:p.thesis,alignment:p.alignment
+  })});
+  let result={};try{result=await response.json();}catch(e){}
+  if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
+  try{localStorage.setItem(sentKey,"sent");}catch(e){}
+  log("Automatic prediction sent to Telegram.");
+ }catch(e){log("Prediction saved, but Telegram delivery failed: "+e.message+". A later reading will retry only for its own alert.");}
+ finally{predictionTelegramPending=false;}
+}
 function generatePrediction(force=false){
  if(!force&&Date.now()-lastPredictionAt<600000)return;
  const p=makeMarketPrediction();
@@ -290,6 +309,7 @@ function generatePrediction(force=false){
  lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
  selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
  log("New 10-minute educational market scenario recorded: "+p.zone+".");
+ sendPredictionTelegramAlert(p);
 }
 function formatEta(ms){
  if(!Number.isFinite(ms)||ms<=0)return "Not enough history";
@@ -358,23 +378,31 @@ function updateOutlook(){
 function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function bookNotional(levels){return (levels||[]).slice(0,50).reduce((sum,x)=>sum+(Number(x[0])*Number(x[1])||0),0);}
 function historicalFlowCalibration(direction){
- const candles=closedCandles().slice(-60),windowSize=5;
+ // Replay closed-candle history in this timeframe as independent five-candle
+ // journey windows. Only windows whose close-to-close movement agrees with the
+ // tested direction contribute to the primary capacity estimate.
+ const candles=closedCandles().slice(-120),windowSize=5;
  if(candles.length<windowSize*2)return {value:0,samples:0,windowSize,method:"Waiting for enough closed candles"};
- const windows=[];
+ const aligned=[],all=[];
  for(let i=0;i<=candles.length-windowSize;i++){
-  let total=0;
-  for(const c of candles.slice(i,i+windowSize)){
+  const w=candles.slice(i,i+windowSize);let total=0,range=0;
+  for(const c of w){
    const quote=Number(c.quoteVolume)||(Number(c.c)*Number(c.v))||0;
-   let buy=Number(c.takerBuyQuoteVolume);
-   if(!(buy>0)&&quote>0)buy=quote*(c.c>=c.o?0.6:0.4);
+   const buy=Math.max(0,Math.min(quote,Number(c.takerBuyQuoteVolume)||0));
    total+=direction===1?buy:Math.max(0,quote-buy);
+   range+=Math.max(0,Number(c.h)-Number(c.l));
   }
-  if(total>0&&Number.isFinite(total))windows.push(total);
+  if(!(total>0)||!Number.isFinite(total))continue;
+  all.push(total);
+  const move=direction===1?w[w.length-1].c-w[0].o:w[0].o-w[w.length-1].c;
+  const averageRange=range/windowSize;
+  if(move>averageRange*.10)aligned.push(total);
  }
- if(!windows.length)return {value:0,samples:0,windowSize,method:"No usable historical directional-volume windows"};
- windows.sort((a,b)=>a-b);
- const mid=Math.floor(windows.length/2),median=windows.length%2?windows[mid]:(windows[mid-1]+windows[mid])/2;
- return {value:median,samples:windows.length,windowSize,method:"Median directional executed quote volume across rolling 5-candle historical windows"};
+ const pool=aligned.length>=5?aligned:all;
+ if(!pool.length)return {value:0,samples:0,windowSize,method:"No usable historical directional-volume windows"};
+ pool.sort((a,b)=>a-b);
+ const mid=Math.floor(pool.length/2),median=pool.length%2?pool[mid]:(pool[mid-1]+pool[mid])/2;
+ return {value:median,samples:pool.length,alignedSamples:aligned.length,windowSize,method:(aligned.length>=5?"Median directional executed quote volume from replayed five-candle windows that moved in the tested direction":"Median directional executed quote volume from all replayed five-candle windows; too few aligned moves")};
 }
 function adaptiveCapacity(direction,f){
  const side=direction===1?"asks":"bids";
