@@ -553,8 +553,9 @@ $("zoomreset").onclick=()=>{chartZoom=1;draw();};
 function openChartPage(){
  $("dashboardPage").style.display="none";$("predictionPage").style.display="none";
  $("chartPage").classList.add("active");
+ const chartSection=$("chart").closest("section");
+ const legend=chartSection.querySelector(".legend");
  $("chartPageStage").appendChild($(".chartwrap"));
- const legend=document.querySelector(".chartwrap + .legend");
  if(legend)$("chartPageStage").appendChild(legend);
  $("chartPageMarket").textContent=$("symbol").value+" · "+$("interval").value+" · Latest price: "+$("price").textContent;
  $("chartfull").textContent="Chart page open";
@@ -563,7 +564,9 @@ function openChartPage(){
 function closeChartPage(){
  $("chartPage").classList.remove("active");
  const chartSection=$("chart").closest("section");
- chartSection.insertBefore($(".chartwrap"),chartSection.querySelector(".legend"));
+ const legend=$("chartPageStage").querySelector(".legend");
+ if(legend)chartSection.appendChild(legend);
+ chartSection.insertBefore($(".chartwrap"),legend||null);
  $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";
  $("chartfull").textContent="Expand chart";
  requestAnimationFrame(()=>draw());
