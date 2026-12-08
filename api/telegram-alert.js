@@ -19,62 +19,23 @@ export default async function handler(req, res) {
 
   const body = req.body || {};
   const type = body.type;
-  if (!["capacity", "complete", "prediction", "journey_start"].includes(type)) {
+  if (type !== "digest") {
     return res.status(400).json({ error: "Invalid alert type" });
   }
 
   const symbol = String(body.symbol || "").replace(/[^A-Z0-9]/g, "").slice(0, 16);
   const timeframe = String(body.timeframe || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8);
-  const direction = body.direction === "Demand to supply" ? body.direction :
-    body.direction === "Supply to demand" ? body.direction : "Not specified";
-  let message = "";
-  if (type === "prediction") {
-    const clean = (value, max = 120) => String(value || "").replace(/[<>]/g, "").slice(0, max);
-    message = [
-      "📊 JOHN'S MARKET LAB — AUTOMATIC HOURLY STUDY",
-      "Market: " + symbol + " · Timeframe: " + (timeframe || "—"),
-      "",
-      "Observation region: " + clean(body.observation),
-      "Invalidation reference: " + clean(body.invalidation),
-      "Destination study region: " + clean(body.destination),
-      "",
-      "Educational chart-study references only — not trade instructions or guaranteed outcomes."
-    ].join("\n");
-  } else if (type === "journey_start") {
-    const price = Number(body.price);
-    message = [
-      "🧭 JOHN STARTED A NEW JOURNEY",
-      "",
-      "Market: " + symbol,
-      "Timeframe: " + (timeframe || "—"),
-      "Journey: " + direction,
-      "Starting market price: " + (Number.isFinite(price) && price > 0 ? price.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "Unavailable"),
-      "",
-      "Automatic market-model status notification."
-    ].join("\n");
-  } else {
-    const capacity = Number(body.capacity);
-    const occupancy = Number(body.occupancy);
-    if (!symbol || !Number.isFinite(capacity) || capacity <= 0 ||
-        !Number.isFinite(occupancy) || occupancy < 0) {
-      return res.status(400).json({ error: "Invalid journey details" });
-    }
-    const title = type === "capacity"
-      ? "👜 JOHN'S MARKET LAB — BAG CAPACITY REACHED"
-      : "✅ JOHN'S MARKET LAB — JOURNEY COMPLETED";
-    const detail = type === "capacity"
-      ? "The simulated bag has reached 100% capacity. John may still be travelling to the destination."
-      : "The simulated bag is at 100% capacity and John has reached the destination.";
-    message = [
-      title, detail, "",
-      "Market: " + symbol,
-      "Chart timeframe: " + (timeframe || "—"),
-      "Journey: " + direction,
-      "Bag occupancy: " + Math.min(100, occupancy / capacity * 100).toFixed(1) + "%",
-      "",
-      "Educational simulation alert only — not a trading instruction."
-    ].join("\n");
-  }
+  const clean = (value, max = 120) => String(value || "").replace(/[<>]/g, "").slice(0, max);
+  const message = [
+    "📊 JOHN'S MARKET LAB — DAILY RESEARCH SUMMARY",
+    "Market: " + symbol + " · Timeframe: " + (timeframe || "—"),
+    clean(body.status, 100) || "Scheduled research snapshot",
+    "",
+    clean(body.note, 180) || "Educational model summary only.",
+    "",
+    "Scheduled delivery: 09:00 and 21:00 West Africa Time.",
+    "This is not a trading instruction."
+  ].join("\n");
   if (!symbol) return res.status(400).json({ error: "Invalid market symbol" });
 
   try {
