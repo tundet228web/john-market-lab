@@ -240,11 +240,12 @@ async function restoreRemoteMarketState(key){
   const payload=await response.json(),remote=payload.state;
   if(!remote||!remote.state||typeof remote.state!=="object")return;
   const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),local=store[key];
-  const remoteAt=Date.parse(remote.state.savedAt||remote.last_saved_at||0)||0;
-  const localAt=Date.parse(local?.savedAt||0)||0;
-  if(remoteAt>localAt){
-   store[key]={...remote.state,...(local||{}),historicalReplay:remote.state.historicalReplay||local?.historicalReplay||null,savedAt:remote.state.savedAt};localStorage.setItem(STORAGE_KEY,JSON.stringify(store));restoreMarketState(key);
-   log("Restored the latest saved John state from the database for "+parts[0].toUpperCase()+" "+parts[1]+".");
+  const stamp=v=>typeof v==="number"?v:(Date.parse(v||"")||0);
+  const remoteAt=stamp(remote.state.savedAt||remote.last_saved_at),localAt=stamp(local?.savedAt);
+  if(remoteAt>localAt||remote.state.historicalReplay){
+   store[key]={...(local||{}),...(remoteAt>localAt?remote.state:{}),historicalReplay:remote.state.historicalReplay||local?.historicalReplay||null,savedAt:Math.max(remoteAt,localAt)};
+   localStorage.setItem(STORAGE_KEY,JSON.stringify(store));restoreMarketState(key);
+   log("Synced saved John state and historical replay for "+parts[0].toUpperCase()+" "+parts[1]+".");
   }
  }catch(error){console.warn("Remote John state restore unavailable:",error);}
 }
