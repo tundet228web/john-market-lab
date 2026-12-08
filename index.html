@@ -99,8 +99,14 @@ main#dashboardPage{margin-left:238px}
 @media(min-width:851px){.app-sidebar{transform:none!important}}
 </style></head>
 <body>
-<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John’s Market Lab</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Live market study · D / S zones · IZ invalidation · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
+<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John’s Market Lab</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Live market study · D / S zones · IZ invalidation · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
 <main id="dashboardPage">
+<section class="panel dashboard-summary"><h2>John — quick overview</h2><div class="metrics">
+<div class="metric"><span>Current bag occupancy</span><b id="homeBag">—</b><small id="homeBagDetail">Waiting for live journey</small><div class="bar"><i id="homeBagBar"></i></div></div>
+<div class="metric"><span>Destination</span><b id="homeDestination">—</b><small id="homeJourney">Journey status loading</small></div>
+<div class="metric"><span>Journey capacity processed</span><b id="homeProgress">—</b><small id="homeProgressDetail">Waiting for calculation</small></div>
+<div class="metric"><span>Next bag collection</span><b id="homeNextBag">—</b><small id="homeNextBagDetail">Waiting for previous journey</small></div>
+</div><p class="muted" style="margin:10px 0 0">Detailed inventory, swing structure, historical replay, order flow and scenario logs are in John details.</p></section>
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
  <select id="interval"><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button><button id="zoomout" type="button">− Zoom</button><button id="zoomin" type="button">+ Zoom</button><button id="zoomreset" type="button">Reset view</button><button id="chartfull" type="button">Expand chart</button></div>
@@ -108,68 +114,7 @@ main#dashboardPage{margin-left:238px}
  <div class="chartwrap"><canvas id="chart"></canvas></div>
  <div class="legend"><span><b style="color:#ff647c">IZ</b> · Invalidation zone</span><span><b style="color:#24d69a">D</b> · Buy / demand order block</span><span><b style="color:#f2c66d">S</b> · Sell / supply order block</span><span><i class="swatch" style="background:#24d69a"></i>Bull candle</span><span><i class="swatch" style="background:#ff647c"></i>Bear candle</span></div>
 </section>
-<aside class="panel">
- <h2>John — automatic state</h2>
- <div class="metrics">
-  <div class="metric"><span>Background timeframe recorder</span><b id="backgroundrecord">Checking saved candles…</b><small id="backgroundrecorddetail">Server records closed candles for every supported timeframe, whether or not you open it.</small></div>
-  <div class="metric"><span>Historical replay · saved research</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Historical candle estimates, separate from live bag occupancy.</small></div>
-  <div class="metric"><span>Estimated starting occupancy · historical model</span><b id="baselineoccupancy">Calculating from selected timeframe…</b><small id="baselinedetail">A separate historical estimate. It is not live-collected inventory and does not fill the live bag.</small><div class="bar"><i id="baselinebar"></i></div></div>
-  <div class="metric"><span>Historical quote volume</span><b id="replayvolume">—</b><small id="replayvolumeDetail">Waiting for saved replay data.</small></div>
-  <div class="metric"><span>Estimated historical taker-buy share</span><b id="replaybuyshare">—</b><small id="replayflowdetail">Derived from Binance candle aggregates; not complete order flow.</small></div>
-  <div class="metric"><span>Historical candles processed</span><b id="replaybars">—</b><small id="replayrange">Replay period not loaded.</small></div>
-  <div class="metric"><span>Current bag occupancy</span><b id="bag">—</b><small id="bagorigin">Bag source: waiting for John’s direction</small><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
-  <div class="metric"><span>Total orders collected</span><b id="collectiontotal">—</b><small>Cumulative qualifying executed-trade notional</small></div>
-  <div class="metric"><span>Modelled deliveries</span><b id="deliverytotal">—</b><small>Opposing flow while moving toward destination</small></div>
-  <div class="metric"><span>Modelled returns</span><b id="returntotal">—</b><small>Partial return estimate while moving away</small></div>
-  <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
-  <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small>Locked capacity minus current bag occupancy</small></div>
-  <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
-  <div class="metric"><span>Journey capacity processed</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
-  <div class="metric"><span>Estimated time to destination</span><b id="journeyeta">—</b><small id="journeyetadetail">Estimate based on recent completed candles.</small></div>
-  <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
-  <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
-  <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
- </div>
- <div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
- <div class="decision"><span class="pill">UNFINISHED INVENTORY & POSSIBLE INDUCEMENT · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New aligned activity since test</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Continuation evidence</span><b id="inventorycontinuation">Waiting</b></div></div><div class="metrics" style="margin-top:10px"><div class="metric"><span>Liquidity evidence</span><b id="inventoryliquidity">Not observed</b></div><div class="metric"><span>Change-of-character evidence</span><b id="inventorychoch">Not observed</b></div><div class="metric"><span>Possible inducement evidence</span><b id="inventoryinducement">Not observed</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">A rejected order-block test does not empty the bag or prove a reversal. John will preserve remaining inventory and watch for renewed activity and a confirmed continuation break.</div></div>
- <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
- <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
- <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
- <div class="decision"><span class="pill">CHART SCENARIO MAP · EDUCATIONAL ONLY</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Observation zone</span><b id="watchzone">—</b></div><div class="metric"><span>Scenario objective</span><b id="scenariotarget">—</b></div><div class="metric"><span>Invalidation reference</span><b id="scenarioinvalid">—</b></div><div class="metric"><span>Scenario status</span><b id="scenariostatus">Waiting</b></div></div><div class="muted" id="scenarioreason" style="margin-top:9px">These are chart-study reference levels, not entry, take-profit or stop-loss instructions. They do not provide a win-rate guarantee.</div></div>
 
-  <h2>30-minute market prediction log</h2>
-  <div class="muted">A fresh educational market scenario is recorded every 30 minutes from John's bag state, closed-candle structure, CEX trades and visible depth. Scenarios are uncertain observations, not trading instructions.</div>
-  <div class="decision" style="margin-top:10px">
-   <div class="metrics">
-    <div class="metric"><span>Latest scenario</span><b id="predbias">Waiting for data</b></div>
-    <div class="metric"><span>Destination zone</span><b id="predzone">—</b></div>
-    <div class="metric"><span>Estimated zone price</span><b id="predprice">—</b></div>
-    <div class="metric"><span>John's bag state</span><b id="predbag">—</b></div>
-   </div>
-   <p class="muted" id="predreason" style="margin-top:10px">Waiting for sufficient market data to create the first scenario.</p>
-   <div id="predictionbrief" class="prediction-fields" aria-live="polite"></div>
-   <button id="showprediction" type="button">Show latest scenario on chart</button>
-  </div>
-  <h2 style="margin-top:14px">Previous 30-minute readings</h2>
-  <div id="predictionhistory" class="log">No recorded scenarios yet.</div>
- <h2 style="margin-top:16px">Live order flow</h2>
- <div class="metrics">
-  <div class="metric"><span>Taker buy notional (60s)</span><b id="buyvol">—</b></div>
-  <div class="metric"><span>Taker sell notional (60s)</span><b id="sellvol">—</b></div>
-  <div class="metric"><span>Bid depth (top 20)</span><b id="bids">—</b></div>
-  <div class="metric"><span>Ask depth (top 20)</span><b id="asks">—</b></div>
- </div>
- <h2 style="margin-top:16px">Cross-market coverage (free public feeds)</h2>
- <div class="metrics">
-  <div class="metric"><span>CEX venues reporting</span><b id="cexvenues">—</b><small id="cexstatus">Binance, Bybit, OKX</small></div>
-  <div class="metric"><span>DEX pools found</span><b id="dexpools">—</b><small id="dexstatus">Searching supported public pools…</small></div>
-  <div class="metric"><span>DEX pool liquidity (sample)</span><b id="dexliq">—</b></div>
-  <div class="metric"><span>DEX swaps (24h, sample)</span><b id="dexswaps">—</b></div>
-  <div class="metric"><span>DEX buy-side share (24h)</span><b id="dexbuyshare">—</b><small id="dexflowdetail">Swap-count estimate · separate timeframe</small></div>
- </div>
- <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John compares observable Binance trades and visible order-book depth across Binance, Bybit and OKX when available. DEXScreener supplies a sample of matching DEX pools and 24-hour swap counts. DEX liquidity is not added to CEX order-book capacity, and DEX swap counts are not treated as live CEX orders. Coverage is partial, not every exchange, chain, order or pool.</p></div>
- <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
-</aside>
 <div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Destination confirmation requires a completed candle close on the selected timeframe, so a Daily chart cannot be marked reached by a brief intraday wick; qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy is the cumulative notional of qualifying live executed trades observed after the journey starts; historical replay calibrates that timeframe’s locked capacity using 12-candle windows, separating strong confirmed breaks of two-sided swing pivots from weak or unconfirmed moves; weak-window estimates are discounted and used only as a low-confidence fallback. The swing panel estimates retracement from the post-break extreme toward the last opposing candle as an order-block study zone. This is a heuristic, not a perfect reconstruction of institutional orders or a guarantee that price will return to that zone. Opposing flow is recorded separately as modelled delivery or return activity and never subtracts from the collected bag. Occupancy is not throttled by price distance. The bag remains capped at its locked capacity; only a completed journey can reset it. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
 <div id="predictionPage" style="display:none;max-width:1100px;margin:18px auto;padding:0 16px 24px">
@@ -189,6 +134,7 @@ main#dashboardPage{margin-left:238px}
   <div id="predictionPageHistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet.</div>
  </section>
 </div>
+<div id="johnDetailsPage" style="display:none;max-width:1500px;margin:22px auto;padding:0 16px 30px"><div id="johnDetailsContent"></div></div>
 <div id="dataSourcesPage" style="display:none;max-width:1180px;margin:22px auto;padding:0 16px 30px">
  <section class="panel">
   <h2>Market data source monitor</h2><p class="muted">Live connection and freshness checks for the public feeds used by this study. Green means data was received recently; it does not mean every market order is visible.</p>
@@ -221,6 +167,14 @@ const $=id=>document.getElementById(id);
 const feedHealth={};
 function markFeed(key,status,detail){const item=feedHealth[key]||(feedHealth[key]={lastSuccessAt:0});item.status=status;item.detail=detail||item.detail||"";item.checkedAt=Date.now();if(status==="online"||status==="partial")item.lastSuccessAt=Date.now();renderDataSources();}
 function renderDataSources(){for(const key of ["candles","trades","depth","bybit","okx","dex"]){const item=feedHealth[key]||{status:"waiting",detail:"Waiting for first response",lastSuccessAt:0};const age=item.lastSuccessAt?Date.now()-item.lastSuccessAt:Infinity;let status=item.status;if(item.lastSuccessAt&&age>(["bybit","okx","dex"].includes(key)?180000:45000))status="stale";const el=$("feed-"+key+"-status"),detail=$("feed-"+key+"-detail"),time=$("feed-"+key+"-time");if(el){el.textContent=status==="online"?"Online":status==="partial"?"Partial":status==="offline"?"Unavailable":status==="stale"?"Stale":"Waiting";el.className=status;}if(detail)detail.textContent=item.detail||"No status detail";if(time)time.textContent=item.lastSuccessAt?"Last successful update: "+new Date(item.lastSuccessAt).toLocaleTimeString():"No successful update yet";}const updated=$("sourceMonitorUpdated");if(updated)updated.textContent="Monitor checked: "+new Date().toLocaleTimeString();}
+// Keep the detailed model DOM intact, but mount it only in its own navigation page.
+const johnDetailsHost=$("johnDetailsContent");
+if(johnDetailsHost){const detailPanel=document.querySelector("#dashboardPage aside.panel");if(detailPanel)johnDetailsHost.appendChild(detailPanel);}
+function syncDashboardSummary(){
+ const copy=(source,target)=>{const a=$(source),b=$(target);if(a&&b)b.textContent=a.textContent;};
+ copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
+ const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
+}
 const STORAGE_KEY="johnMarketLab:markets:v1";
 let chartZoom=1;
 let chartPan=0; // number of candles shifted back from the latest candle
@@ -475,16 +429,19 @@ function loadPredictionHistory(){
  try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY+":predictions:v1")||"[]");predictionHistory=Array.isArray(saved)?saved.filter(p=>p&&Number.isFinite(Number(p.time))).slice(-200):[];if(predictionHistory.length){lastPredictionAt=Number(predictionHistory.at(-1).time)||0;selectedPrediction=predictionHistory.at(-1);}}catch(e){predictionHistory=[];}
 }
 function showPage(page){
- const predictions=page==="predictions",sources=page==="sources";
- $("dashboardPage").style.display=predictions||sources?"none":"grid";
+ const predictions=page==="predictions",sources=page==="sources",details=page==="details";
+ $("dashboardPage").style.display=predictions||sources||details?"none":"grid";
  $("predictionPage").style.display=predictions?"block":"none";
  $("dataSourcesPage").style.display=sources?"block":"none";
- $("dashboardTab").classList.toggle("active",!predictions&&!sources);
+ $("johnDetailsPage").style.display=details?"block":"none";
+ $("dashboardTab").classList.toggle("active",!predictions&&!sources&&!details);
  $("predictionsTab").classList.toggle("active",predictions);
  $("dataSourcesTab").classList.toggle("active",sources);
+ $("johnDetailsTab").classList.toggle("active",details);
  document.body.classList.remove("sidebar-open");
  if(predictions)renderPrediction(selectedPrediction||predictionHistory.at(-1));
- if(sources)renderDataSources();
+ if(sources){renderDataSources();loadGlobalSnapshots();}
+ if(details)syncDashboardSummary();
 }
 function renderPredictionPageHistory(){
  const host=$("predictionPageHistory");if(!host)return;
@@ -1067,7 +1024,7 @@ async function load(){
   state.price=state.candles.at(-1).c;
   $("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;
   updateChartPageInfo();setStatus(true,"Chart loaded · live collectors starting");draw();evaluate();
-  connect(sym,interval);connectBackground(sym);loadGlobalSnapshots();
+  connect(sym,interval);connectBackground(sym);
   const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
   // Depth is supplemental: render the chart and state first, then update depth asynchronously.
   fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20")
@@ -1097,7 +1054,7 @@ function openChartPage(){
  if(!chartSection||!wrap)return;
  const legend=chartSection.querySelector(".legend");
  chartOriginalSection=chartSection;chartOriginalLegend=legend;
- $("dashboardPage").style.display="none";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";
+ $("dashboardPage").style.display="none";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";$("johnDetailsPage").style.display="none";
  $("chartPage").classList.add("active");
  $("chartPageStage").appendChild(wrap);
  if(legend)$("chartPageStage").appendChild(legend);
@@ -1113,7 +1070,7 @@ function closeChartPage(){
  if(chartSection&&legend&&legend.parentNode===$("chartPageStage"))chartSection.appendChild(legend);
  if(chartSection&&wrap)chartSection.insertBefore(wrap,legend||null);
  chartOriginalSection=null;chartOriginalLegend=null;
- $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";
+ $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";$("dataSourcesPage").style.display="none";$("johnDetailsPage").style.display="none";
  $("chartfull").textContent="Expand chart";
  requestAnimationFrame(()=>draw());
 }
@@ -1154,5 +1111,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(loadGlobalSnapshots,120000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(syncDashboardSummary,4000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
