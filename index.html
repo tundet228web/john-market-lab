@@ -32,8 +32,9 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 <aside class="panel">
  <h2>John — automatic state</h2>
  <div class="metrics">
-  <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Capacity is estimated from visible opposing liquidity.</small></div>
-  <div class="metric"><span>Bag capacity (visible zone-side liquidity)</span><b id="capacity">—</b><small id="depthstatus">Loading order-book depth…</small></div>
+  <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
+  <div class="metric"><span>Adaptive bag capacity (multi-venue CEX depth)</span><b id="capacity">—</b><small id="depthstatus">Loading order-book depth…</small></div>
+  <div class="metric"><span>Journey progress (price + time)</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
@@ -54,17 +55,17 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
   <div class="metric"><span>DEX pool liquidity (sample)</span><b id="dexliq">—</b></div>
   <div class="metric"><span>DEX swaps (24h, sample)</span><b id="dexswaps">—</b></div>
  </div>
- <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">Binance live trades and depth are used for John's bag in this prototype. Bybit and OKX provide public market snapshots; DEX data is a sample of pools returned by DexScreener. This is not every crypto order or every pool.</p></div>
+ <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John's bag uses observable trades and order-book depth from Binance, Bybit and OKX when available. DEX pool liquidity remains a separate reference and is not added to CEX order-book capacity. Coverage is partial, not every crypto order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> demand and supply are estimated from recent swing lows/highs; buying/selling pressure combines recent taker flow and visible top-20 order-book depth. John collects the notional value of executed trades in his travel direction. Bag capacity is estimated from visible opposing-side order-book depth; once full, the bag cannot exceed capacity and the model waits for the target strong zone before showing reversal watch. These are experimental rules inspired by your analogy—not a proven description of all market participants. John’s bag calculation currently uses Binance observable live trades and top-20 depth only. Bybit and OKX provide supplementary public ticker snapshots; DexScreener provides a sample of matching DEX pools and 24-hour swap counts. DEX pool liquidity is not the same as CEX order-book orders. These free feeds do not expose every exchange, chain, hidden order or private transaction, and returned pools may be incomplete or delayed. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. Adaptive capacity uses the average visible opposing-side notional depth from available Binance, Bybit and OKX order books, gently adjusted by recent trading activity. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,capacity:0,bias:1,target:"supply",ws:[],reconnectTimer:null};
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),ws:[],reconnectTimer:null};
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
-const venueState={bybit:null,okx:null,dex:null};
+const venueState={bybit:null,okx:null,dex:null,bybitBook:null,okxBook:null};
 const pairMap={BTC:"BTC-USDT",ETH:"ETH-USDT",SOL:"SOL-USDT",BNB:"BNB-USDT",XRP:"XRP-USDT",ADA:"ADA-USDT"};
 function setStatus(ok,msg){$("dot").className="dot"+(ok?" on":"");$("connection").textContent=msg;}
 function log(msg){const d=document.createElement("div");const t=document.createElement("time");t.textContent=new Date().toLocaleTimeString()+" ";d.append(t,document.createTextNode(msg));$("log").prepend(d);while($("log").children.length>35)$("log").lastChild.remove();}
@@ -100,31 +101,69 @@ function updateOutlook(f,d){
  const caution=score>=2?"This bias weakens if price loses the 21-period EMA.":score<=-2?"This bias weakens if price reclaims the 21-period EMA.":"Wait for trend and momentum to agree; the current signals conflict or are weak.";
  $("outlookreason").textContent="Factors: "+factors.join("; ")+". RSI "+momentum.toFixed(1)+". "+caution+" This is a probability-style educational reading, not a guaranteed next move or a futures trade instruction.";
 }
+function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
+function bookNotional(levels){return (levels||[]).slice(0,50).reduce((sum,x)=>sum+(Number(x[0])*Number(x[1])||0),0);}
+function adaptiveCapacity(direction,f){
+ const side=direction===1?"asks":"bids";
+ const samples=[bookNotional(state.book[side])];
+ if(venueState.bybitBook)samples.push(bookNotional(venueState.bybitBook[side]));
+ if(venueState.okxBook)samples.push(bookNotional(venueState.okxBook[side]));
+ const valid=samples.filter(v=>v>0);if(!valid.length)return 0;
+ const avgDepth=valid.reduce((x,y)=>x+y,0)/valid.length;
+ const activityRatio=(f.buy+f.sell)/Math.max(avgDepth,1);
+ return avgDepth*clamp(0.85+activityRatio*0.15,0.75,1.5);
+}
+function startJourney(direction,z){
+ const target=direction===1?z.s:z.d;
+ const fallback=state.price*(direction===1?1.005:0.995);
+ const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
+ state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
+ state.journey={startPrice:state.price,startedAt:Date.now(),direction,targetPrice};
+ state.rawBag=0;state.bag=0;state.processedTradeIds=new Set();
+ log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
+}
+function journeyProgress(){
+ if(!state.journey||!state.targetPrice)return {distance:0,time:0,total:0};
+ const j=state.journey,span=Math.abs(j.targetPrice-j.startPrice);
+ const travelled=j.direction===1?state.price-j.startPrice:j.startPrice-state.price;
+ const distance=span>0?clamp(travelled/span,0,1):0;
+ const time=clamp((Date.now()-j.startedAt)/600000,0,1);
+ return {distance,time,total:clamp(distance*.7+time*.3,0,1)};
+}
 function evaluate(){
  if(state.candles.length<10)return;
- const z=zoneLevels(),f=flow(),d=depth(),pressure=.65*f.ratio+.35*d.ratio;
- const nextBias=pressure>.54?1:pressure<.46?-1:state.bias,target=nextBias===1?"supply":"demand";
- const cap=target==="supply"?d.a:d.b;
- if(target!==state.target){state.target=target;state.bias=nextBias;state.bag=0;state.capacity=cap;state.countedIds=new Set();}
- else if(!state.capacity&&cap>0)state.capacity=cap;
- state.bias=nextBias;
- if(!state.countedIds)state.countedIds=new Set();
- for(const t of state.trades){if(state.capacity>0&&!state.countedIds.has(t.id)){if((state.bias===1&&t.buy)||(state.bias===-1&&!t.buy))state.bag=Math.min(state.capacity,state.bag+t.p*t.q);state.countedIds.add(t.id);}}
- // Refresh capacity only when no bag has been collected; otherwise preserve this journey's limit.
- if(state.bag===0&&cap>0)state.capacity=cap;
- const full=state.capacity>0&&state.bag>=state.capacity,targetPrice=target==="supply"?z.s:z.d;
- const atTarget=!!(targetPrice&&(target==="supply"?state.price>=targetPrice*.998:state.price<=targetPrice*1.002));
- let action="John is collecting orders on the way to the "+target+" zone",reason="Bag capacity is estimated from visible opposing-side Binance depth. This is a simplified model.",mode="COLLECTING";
- if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="The order-book snapshot has not arrived yet, so John cannot calculate a real bag capacity or collect against it.";mode="WAITING FOR DEPTH";}
- if(state.capacity>0&&full&&atTarget){action="BAG FULL at "+target+" — reversal watch";reason="The bag reached its estimated capacity at the target zone. This is a watch condition, not a confirmed reversal.";mode="BAG FULL · REVERSAL WATCH";}
- else if(state.capacity>0&&full){action="John’s bag is full — waiting for the strong zone";reason="The bag is capped. No further value can be added during this journey.";mode="BAG FULL · WAITING";}
- else if(state.capacity>0&&atTarget){action="John reached "+target+" before the bag filled";reason="The bag is not full, so the full-bag reversal condition is not met.";mode="ZONE REACHED · NOT FULL";}
- $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmt(state.capacity);$("depthstatus").textContent=state.capacity>0?"Live visible depth received":"Waiting for visible depth";
+ const z=zoneLevels();if(!z)return;
+ const f=flow(),d=depth(),pressure=.65*f.ratio+.35*d.ratio;
+ const direction=pressure>.53?1:pressure<.47?-1:(state.candles.at(-1).c>=state.candles.at(-1).o?1:-1);
+ if(!state.journey)startJourney(direction,z);
+ const j=state.journey,freshCapacity=adaptiveCapacity(j.direction,f);
+ if(freshCapacity>0)state.capacity=Math.max(state.bag,freshCapacity);
+ for(const t of state.trades){
+  if(!state.processedTradeIds.has(t.id)){
+   if((j.direction===1&&t.buy)||(j.direction===-1&&!t.buy))state.rawBag+=t.p*t.q;
+   state.processedTradeIds.add(t.id);
+  }
+ }
+ const progress=journeyProgress(),allowed=state.capacity*progress.total;
+ state.bag=Math.min(state.capacity,state.rawBag,allowed);
+ const full=state.capacity>0&&state.bag>=state.capacity*.999;
+ const reached=j.direction===1?state.price>=j.targetPrice:state.price<=j.targetPrice;
+ let action="John is collecting orders while travelling toward the "+state.target+" zone";
+ let reason="Capacity adapts to available visible CEX depth and recent trading activity. Bag progress combines 70% price distance and 30% elapsed journey time (up to 10 minutes).";
+ let mode="TRAVELLING · COLLECTING";
+ if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
+ else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="Both the bag capacity and destination condition have been met. This is only a watch condition, not confirmation of a reversal.";mode="DESTINATION · BAG FULL";}
+ else if(reached){action="John reached the "+state.target+" zone before filling his bag";reason="The destination was reached, but the bag did not fill. The full-bag reversal condition is not met.";mode="DESTINATION · BAG NOT FULL";}
+ else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
+ $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmt(state.capacity);
+ $("depthstatus").textContent=state.capacity>0?"Adaptive estimate · "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" CEX books":"Waiting for CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
- $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% full · "+fmt(Math.max(0,state.capacity-state.bag))+" remaining":"Waiting for visible depth";
+ $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% of capacity · raw qualifying flow "+fmt(state.rawBag):"Waiting for visible depth";
+ $("journeyprogress").textContent=(progress.total*100).toFixed(1)+"%";
+ $("journeydetail").textContent="Price distance "+(progress.distance*100).toFixed(1)+"% · time "+(progress.time*100).toFixed(1)+"%";
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
- $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · depth "+(d.ratio*100).toFixed(0)+"% bids";
- $("demand").textContent=z?fmt(z.d):"—";$("supply").textContent=z?fmt(z.s):"—";
+ $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · Binance depth "+(d.ratio*100).toFixed(0)+"% bids";
+ $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
 }
@@ -143,8 +182,10 @@ function connect(sym,interval){
 }
 async function loadCexSnapshots(){
  const base=$("symbol").value.replace("USDT",""),okxId=pairMap[base]||base+"-USDT";
- const jobs=[fetch("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+base+"USDT").then(r=>{if(!r.ok)throw Error("Bybit "+r.status);return r.json();}),fetch("https://www.okx.com/api/v5/market/ticker?instId="+okxId).then(r=>{if(!r.ok)throw Error("OKX "+r.status);return r.json();})];
+ const jobs=[fetch("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+base+"USDT").then(r=>{if(!r.ok)throw Error("Bybit "+r.status);return r.json();}),fetch("https://www.okx.com/api/v5/market/ticker?instId="+okxId).then(r=>{if(!r.ok)throw Error("OKX "+r.status);return r.json();}),fetch("https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+base+"USDT&limit=50").then(r=>{if(!r.ok)throw Error("Bybit book "+r.status);return r.json();}),fetch("https://www.okx.com/api/v5/market/books?instId="+okxId+"&sz=50").then(r=>{if(!r.ok)throw Error("OKX book "+r.status);return r.json();})];
  const out=await Promise.allSettled(jobs);
+ venueState.bybitBook=out[2].status==="fulfilled"&&out[2].value.retCode===0?{bids:out[2].value.result.b||[],asks:out[2].value.result.a||[]}:null;
+ venueState.okxBook=out[3].status==="fulfilled"&&out[3].value.code==="0"&&out[3].value.data?.[0]?{bids:out[3].value.data[0].bids||[],asks:out[3].value.data[0].asks||[]}:null;
  venueState.bybit=out[0].status==="fulfilled"&&out[0].value.retCode===0?out[0].value.result.list?.[0]:null;
  venueState.okx=out[1].status==="fulfilled"&&out[1].value.code==="0"?out[1].value.data?.[0]:null;
  const count=1+(venueState.bybit?1:0)+(venueState.okx?1:0);
@@ -161,7 +202,7 @@ async function loadDexSnapshot(){
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
- closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.bag=0;state.capacity=0;state.bias=1;state.target="supply";state.countedIds=new Set();
+ closeSockets();state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.processedTradeIds=new Set();venueState.bybitBook=null;venueState.okxBook=null;
  const sym=$("symbol").value.toLowerCase(),interval=$("interval").value;setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=150");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;
