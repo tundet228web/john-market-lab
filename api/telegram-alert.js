@@ -19,7 +19,7 @@ export default async function handler(req, res) {
 
   const body = req.body || {};
   const type = body.type;
-  if (!["capacity", "complete", "prediction"].includes(type)) {
+  if (!["capacity", "complete", "prediction", "journey_start"].includes(type)) {
     return res.status(400).json({ error: "Invalid alert type" });
   }
 
@@ -29,34 +29,30 @@ export default async function handler(req, res) {
     body.direction === "Supply to demand" ? body.direction : "Not specified";
   let message = "";
   if (type === "prediction") {
-    const clean = (value, max = 500) => String(value || "").replace(/[<>]/g, "").slice(0, max);
-    const bias = clean(body.bias, 60) || "Mixed conditions";
-    const zone = clean(body.zone, 80) || "No clear destination";
+    const clean = (value, max = 120) => String(value || "").replace(/[<>]/g, "").slice(0, max);
+    message = [
+      "📊 JOHN'S MARKET LAB — AUTOMATIC HOURLY STUDY",
+      "Market: " + symbol + " · Timeframe: " + (timeframe || "—"),
+      "",
+      "Observation region: " + clean(body.observation),
+      "Invalidation reference: " + clean(body.invalidation),
+      "Destination study region: " + clean(body.destination),
+      "",
+      "Educational chart-study references only — not trade instructions or guaranteed outcomes."
+    ].join("\n");
+  } else if (type === "journey_start") {
     const price = Number(body.price);
     message = [
-      "📊 JOHN'S MARKET LAB — NEW AUTOMATIC SCENARIO",
+      "🧭 JOHN STARTED A NEW JOURNEY",
       "",
       "Market: " + symbol,
       "Timeframe: " + (timeframe || "—"),
-      "Conditions: " + bias,
-      "Destination zone: " + zone,
-      "Estimated zone price: " + (Number.isFinite(price) && price > 0 ? price.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "No estimate"),
-      "John's bag: " + clean(body.bag, 80),
+      "Journey: " + direction,
+      "Starting market price: " + (Number.isFinite(price) && price > 0 ? price.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "Unavailable"),
       "",
-      "Evidence: " + clean(body.evidence, 700),
-      "Scenario: " + clean(body.thesis, 500),
-      "Alignment: " + clean(body.alignment, 300),
-      "Top-down timeframe review: " + clean(body.topDown, 900),
-      "Previous journey / reversal: " + clean(body.reversalStatus, 100),
-      "Next bag: " + clean(body.nextBag, 160),
-      "",
-      "Entry observation region: " + clean(body.entryStudy, 120),
-      "Take-profit / destination study region: " + clean(body.targetStudy, 120),
-      "Stop-loss / structure invalidation reference: " + clean(body.invalidationStudy, 120),
-      "",
-      "Automatically generated educational chart-study references only — uncertain, not trading instructions or guaranteed outcomes."
+      "Automatic market-model status notification."
     ].join("\n");
-  } else {
+  } else {else {
     const capacity = Number(body.capacity);
     const occupancy = Number(body.occupancy);
     if (!symbol || !Number.isFinite(capacity) || capacity <= 0 ||
