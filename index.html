@@ -127,23 +127,15 @@ function candleCloseTime(c){if($("interval").value==="1M"){const d=new Date(c.t)
 function closedCandles(){const now=Date.now();return state.candles.filter(c=>candleCloseTime(c)<=now);}
 function zoneLevels(){const c=closedCandles().slice(-40);if(c.length<5)return null;const lows=c.map(x=>x.l),highs=c.map(x=>x.h);return {d:Math.min(...lows.slice(0,-2)),s:Math.max(...highs.slice(0,-2))};}
 function makeMarketPrediction(){
- const z=zoneLevels(),closed=closedCandles(),f=flow(),d=depth();
- if(!z||closed.length<25||!state.price)return null;
- const closes=closed.map(x=>x.c),e9=ema(closes.slice(-40),9),e21=ema(closes.slice(-60),21),mom=rsi(closes.slice(-20),14);
- if(e9===null||e21===null||mom===null)return null;
- let score=0,why=[];
- if(e9>e21){score++;why.push("short EMA is above long EMA");}else{score--;why.push("short EMA is below long EMA");}
- if(mom>55){score++;why.push("momentum is positive");}else if(mom<45){score--;why.push("momentum is negative");}else why.push("momentum is neutral");
- if(f.ratio>.55){score++;why.push("recent taker flow favours buys");}else if(f.ratio<.45){score--;why.push("recent taker flow favours sells");}
- if(d.ratio>.55){score++;why.push("visible CEX depth favours bids");}else if(d.ratio<.45){score--;why.push("visible CEX depth favours asks");}
- if(venueState.dex&&venueState.dex.swaps>0){if(venueState.dex.buyShare>.55)why.push("24-hour DEX sample leans to buy-side swaps (low weight)");else if(venueState.dex.buyShare<.45)why.push("24-hour DEX sample leans to sell-side swaps (low weight)");}
- let direction=score>=2?1:score<=-2?-1:0;
- if(state.journey){direction=state.journey.direction;why.push("John's active journey points toward "+(direction===1?"supply":"demand"));}
- const zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
+ const z=zoneLevels(),a=assessMarketDirection();
+ if(!z||!a.ready||!state.price)return null;
+ const direction=a.direction,zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
  const price=direction===1?z.s:direction===-1?z.d:null;
  const bag=state.capacity>0?(state.bag/state.capacity*100).toFixed(1)+"% occupied":"Capacity unavailable";
- const thesis=direction===0?"Signals are mixed; no directional scenario is selected.":("Scenario watches the "+(direction===1?"estimated supply":"estimated demand")+" zone. It is weakened if the EMA relationship, momentum and order-flow evidence materially change before the zone is reached.");
- return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,bag,score,why:why.join("; "),thesis,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
+ const johnDirection=state.journey?state.journey.direction:0;
+ const alignment=!johnDirection?"John has no active locked journey.":johnDirection===direction&&direction!==0?"Market reading and John’s locked destination agree.":direction===0?"John’s journey is locked, but current market evidence is mixed.":"DIVERGENCE: John’s locked destination differs from the current market evidence; do not treat the two as the same movement.";
+ const thesis=direction===0?"Signals are mixed; the model does not select a market direction.":("The shared market model currently favours "+(direction===1?"upward movement toward the estimated supply zone":"downward movement toward the estimated demand zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
+ return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,bag,score:a.score,why:a.factors.join("; ")+". "+alignment,thesis,alignment,johnDirection,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
 }
 function savePredictionHistory(){
  try{localStorage.setItem(STORAGE_KEY+":predictions:v1",JSON.stringify(predictionHistory.slice(-200)));}catch(e){console.warn("Could not save prediction history",e);}
@@ -255,24 +247,27 @@ function draw(){
 }
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
 function rsi(values,period=14){if(values.length<=period)return null;let gains=0,losses=0;for(let i=values.length-period;i<values.length;i++){const delta=values[i]-values[i-1];if(delta>0)gains+=delta;else losses-=delta;}if(losses===0)return 100;const rs=(gains/period)/(losses/period);return 100-(100/(1+rs));}
-function updateOutlook(f,d){
- const closes=state.candles.map(c=>c.c);if(closes.length<25){$("outlook").textContent="Waiting for more candles…";return;}
- const e9=ema(closes.slice(-40),9),e21=ema(closes.slice(-60),21),momentum=rsi(closes.slice(-20),14);
- if(e9===null||e21===null||momentum===null){$("outlook").textContent="Insufficient data";return;}
+function assessMarketDirection(){
+ const closed=closedCandles(),f=flow(),d=depth();
+ if(closed.length<25)return {ready:false,direction:0,score:0,factors:["Waiting for at least 25 completed candles"]};
+ const closes=closed.map(c=>c.c),e9=ema(closes.slice(-40),9),e21=ema(closes.slice(-60),21),momentum=rsi(closes.slice(-20),14);
+ if(e9===null||e21===null||momentum===null)return {ready:false,direction:0,score:0,factors:["Insufficient completed-candle indicator history"]};
  let score=0;const factors=[];
- if(e9>e21){score+=1;factors.push("short EMA above long EMA");}else{score-=1;factors.push("short EMA below long EMA");}
- if(momentum>=55){score+=1;factors.push("RSI momentum is positive");}else if(momentum<=45){score-=1;factors.push("RSI momentum is negative");}else factors.push("RSI momentum is neutral");
- if(f.ratio>.55){score+=1;factors.push("recent taker flow favours buys");}else if(f.ratio<.45){score-=1;factors.push("recent taker flow favours sells");}else factors.push("taker flow is balanced");
- if(d.ratio>.55){score+=1;factors.push("combined visible CEX bids outweigh asks");}else if(d.ratio<.45){score-=1;factors.push("combined visible CEX asks outweigh bids");}else factors.push("combined visible CEX depth is balanced");
- if(venueState.dex&&venueState.dex.swaps>0){
-  if(venueState.dex.buyShare>.55){score+=.5;factors.push("24h DEX sample has more buy-side swaps (lower-weight, slower context)");}
-  else if(venueState.dex.buyShare<.45){score-=.5;factors.push("24h DEX sample has more sell-side swaps (lower-weight, slower context)");}
-  else factors.push("24h DEX swap-count sample is balanced");
- }
- let label=score>=2?"Bullish conditions":score<=-2?"Bearish conditions":"Mixed / no clear direction";
+ if(e9>e21){score+=1;factors.push("completed-candle EMA trend is bullish");}else if(e9<e21){score-=1;factors.push("completed-candle EMA trend is bearish");}else factors.push("EMA trend is flat");
+ if(momentum>=55){score+=1;factors.push("completed-candle RSI momentum is positive");}else if(momentum<=45){score-=1;factors.push("completed-candle RSI momentum is negative");}else factors.push("RSI momentum is neutral");
+ if(f.buy+f.sell>0){if(f.ratio>.55){score+=1;factors.push("recent Binance taker flow favours buys");}else if(f.ratio<.45){score-=1;factors.push("recent Binance taker flow favours sells");}else factors.push("recent taker flow is balanced");}else factors.push("recent taker-flow sample is empty");
+ if(d.venues>0){if(d.ratio>.55){score+=1;factors.push("visible CEX book depth favours bids");}else if(d.ratio<.45){score-=1;factors.push("visible CEX book depth favours asks");}else factors.push("visible CEX book depth is balanced");}else factors.push("CEX order-book depth is unavailable");
+ if(venueState.dex&&venueState.dex.swaps>0){if(venueState.dex.buyShare>.55){score+=.25;factors.push("DEX 24-hour sample slightly favours buys (low weight)");}else if(venueState.dex.buyShare<.45){score-=.25;factors.push("DEX 24-hour sample slightly favours sells (low weight)");}}
+ return {ready:true,direction:score>=2?1:score<=-2?-1:0,score,factors,emaFast:e9,emaSlow:e21,momentum,flowRatio:f.ratio,depthRatio:d.ratio};
+}
+function updateOutlook(){
+ const a=assessMarketDirection();
+ if(!a.ready){$("outlook").textContent="Waiting for completed candles";$("outlookreason").textContent=a.factors.join(". ");return;}
+ const label=a.direction===1?"Bullish conditions":a.direction===-1?"Bearish conditions":"Mixed / no clear direction";
  $("outlook").textContent=label;
- const caution=score>=2?"This bias weakens if price loses the 21-period EMA.":score<=-2?"This bias weakens if price reclaims the 21-period EMA.":"Wait for trend and momentum to agree; the current signals conflict or are weak.";
- $("outlookreason").textContent="Factors: "+factors.join("; ")+". RSI "+momentum.toFixed(1)+". DEX swap counts are a 24-hour sample and receive only a small contextual weight; they are not live order flow. "+caution+" This is a probability-style educational reading, not a guaranteed next move or a futures trade instruction.";
+ const john=state.journey?(state.journey.direction===1?"John is locked toward supply.": "John is locked toward demand."):"John has not started a journey.";
+ const alignment=state.journey&&a.direction!==0&&state.journey.direction!==a.direction?" DIVERGENCE: current market evidence points opposite to John’s locked journey.":state.journey&&a.direction===state.journey.direction?" Current evidence agrees with John’s destination.":"";
+ $("outlookreason").textContent="Shared evidence: "+a.factors.join("; ")+". RSI "+a.momentum.toFixed(1)+". "+john+alignment+" John’s destination remains locked until the bag and destination rules are satisfied; this is a model state, not a guarantee that price will follow it.";
 }
 function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function bookNotional(levels){return (levels||[]).slice(0,50).reduce((sum,x)=>sum+(Number(x[0])*Number(x[1])||0),0);}
@@ -329,9 +324,8 @@ function journeyProgress(){
 function evaluate(){
  if(state.candles.length<10)return;
  const z=zoneLevels();if(!z)return;
- const f=flow(),d=depth(),pressure=.65*f.ratio+.35*d.ratio;
- const direction=pressure>.53?1:pressure<.47?-1:(state.candles.at(-1).c>=state.candles.at(-1).o?1:-1);
- if(!state.journey&&state.globalSnapshotsReady){const initialCapacity=adaptiveCapacity(direction,f);if(initialCapacity>0)startJourney(direction,z,initialCapacity);}
+ const f=flow(),d=depth(),assessment=assessMarketDirection(),direction=assessment.direction;
+ if(!state.journey&&state.globalSnapshotsReady&&direction!==0){const initialCapacity=adaptiveCapacity(direction,f);if(initialCapacity>0)startJourney(direction,z,initialCapacity);}
  if(!state.journey)return;
  const j=state.journey;
  for(const t of state.trades){
@@ -368,7 +362,7 @@ function evaluate(){
  let mode="TRAVELLING · COLLECTING";
  const last=lastClosed,blockTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice),blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="John completed the journey — preparing the next market cycle";reason="The bag reached its full physical occupancy and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John filled the current bag capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextDirection=pressure>.53?1:pressure<.47?-1:(j.direction===1?-1:1);const nextCapacity=adaptiveCapacity(nextDirection,flow());if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for fresh visible order-book depth.");}}},2500);}}
+ else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="John completed the journey — preparing the next market cycle";reason="The bag reached its full physical occupancy and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John filled the current bag capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextAssessment=assessMarketDirection(),nextDirection=nextAssessment.direction;const nextCapacity=nextDirection!==0?adaptiveCapacity(nextDirection,flow()):0;if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for a clear shared market reading and fresh visible order-book depth.");}}},2500);}}
  else if(blockTouched&&!full){action=blockBroken?"Journey incomplete — destination level crossed":"Journey incomplete — destination level tested";reason=blockBroken?"Price crossed and closed beyond the estimated destination zone before capacity completion. The model will not start a new journey.":"Price tested the estimated destination zone before capacity completion. The model will not start a new journey.";mode=blockBroken?"DESTINATION CROSSED · INCOMPLETE":"DESTINATION TEST · INCOMPLETE";}
  else if(reached&&!full){action="Destination reached, but the journey is not complete";reason="The current bag still has remaining capacity. No new journey or reversal is permitted.";mode="DESTINATION · INCOMPLETE";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached.";mode="CAPACITY COMPLETE · WAITING";}
@@ -385,7 +379,7 @@ function evaluate(){
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
  $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · combined CEX depth "+(d.ratio*100).toFixed(0)+"% bids across "+d.venues+" venue(s)";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=state.candles.map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=pressure>.53&&state.price>=ema21,bearish=pressure<.47&&state.price<=ema21;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;chartScenarioLevels={observation:watch,objective,invalidation,bias:bullish?"BULLISH":bearish?"BEARISH":"MIXED"};$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
- $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);
+ $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook();
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
 }
 function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.ws=[];if(state.reconnectTimer)clearTimeout(state.reconnectTimer);}
