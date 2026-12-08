@@ -2,7 +2,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const MODEL_VERSION = "john-v2";
-const SYMBOL_RE = /^[a-z0-9]{2,20}$/;
+const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
 const TIMEFRAMES = new Set(["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]);
 
 function send(res, status, body) {
@@ -34,7 +34,7 @@ async function db(path, options = {}) {
 module.exports = async (req, res) => {
   if (!SUPABASE_URL || !SUPABASE_KEY) return send(res, 503, { error: "Server database credentials are not configured." });
   if (req.method === "GET") {
-    const symbol = String(req.query.symbol || "").toLowerCase();
+    const symbol = String(req.query.symbol || "").toUpperCase();
     const timeframe = String(req.query.timeframe || "");
     if (!validKey(symbol, timeframe)) return send(res, 400, { error: "Valid symbol and timeframe are required." });
     try {
@@ -48,7 +48,7 @@ module.exports = async (req, res) => {
     const expected = process.env.JOHN_WRITE_TOKEN;
     if (!expected || req.headers["x-john-write-token"] !== expected) return send(res, 401, { error: "Unauthorized." });
     const body = req.body || {};
-    const symbol = String(body.symbol || "").toLowerCase();
+    const symbol = String(body.symbol || "").toUpperCase();
     const timeframe = String(body.timeframe || "");
     if (!validKey(symbol, timeframe) || !body.state || typeof body.state !== "object" || Array.isArray(body.state)) {
       return send(res, 400, { error: "Invalid state payload." });
