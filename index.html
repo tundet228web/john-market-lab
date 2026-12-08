@@ -42,17 +42,6 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
- <div class="decision" id="johnScenario">
-  <span class="pill">JOHN PREDICTION & MARKET SCENARIO</span>
-  <p><strong id="scenarioBias">Analysing John's movement…</strong></p>
-  <div class="metrics">
-   <div class="metric"><span>Price observation zone</span><b id="observationZone">—</b><small>Recent chart range to monitor</small></div>
-   <div class="metric"><span>Scenario invalidation reference</span><b id="invalidationLevel">—</b><small>Level that challenges this market scenario</small></div>
-   <div class="metric"><span>Next opposing liquidity reference</span><b id="opposingLiquidity">—</b><small>Estimated zone, not a profit target</small></div>
-   <div class="metric"><span>Scenario alignment</span><b id="scenarioAlignment">—</b><small id="scenarioFactors">Waiting for live conditions</small></div>
-  </div>
-  <p class="muted" id="scenarioExplanation">This panel explains chart conditions for learning. Its levels are not trade orders, entry instructions, take-profit targets or stop-loss instructions.</p>
- </div>
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
  <h2 style="margin-top:16px">Live order flow</h2>
  <div class="metrics">
@@ -150,24 +139,6 @@ function journeyProgress(){
  const time=clamp((Date.now()-j.startedAt)/600000,0,1);
  return {distance,time,total:clamp(distance*.7+time*.3,0,1)};
 }
-function updateJohnScenario(f,d,z){
- const recent=state.candles.slice(-8);
- if(recent.length<5||!state.journey||!z){$("scenarioBias").textContent="Waiting for enough chart history";return;}
- const lows=recent.map(c=>c.l),highs=recent.map(c=>c.h),j=state.journey;
- const direction=j.direction,obsLow=Math.min(...lows),obsHigh=Math.max(...highs);
- const invalid=direction===1?Math.min(...state.candles.slice(-20).map(c=>c.l)):Math.max(...state.candles.slice(-20).map(c=>c.h));
- const opposing=direction===1?z.s:z.d;
- const agreement=[direction===1?f.ratio>.52:f.ratio<.48,direction===1?d.ratio>.52:d.ratio<.48,direction===1?state.candles.at(-1).c>=state.candles.at(-2).c:state.candles.at(-1).c<=state.candles.at(-2).c];
- const count=agreement.filter(Boolean).length;
- const alignment=count===3?"3 of 3 conditions aligned":count===2?"2 of 3 conditions aligned":count===1?"Only 1 of 3 conditions aligned":"No conditions aligned";
- $("scenarioBias").textContent=direction===1?"John is travelling towards the sellers’ zone":"John is travelling towards the buyers’ zone";
- $("observationZone").textContent=fmt(obsLow)+" – "+fmt(obsHigh);
- $("invalidationLevel").textContent=fmt(invalid);
- $("opposingLiquidity").textContent=fmt(opposing);
- $("scenarioAlignment").textContent=alignment;
- $("scenarioFactors").textContent="Taker flow, visible depth and latest candle direction";
- $("scenarioExplanation").textContent="This is an educational scenario derived from John's current journey. Alignment is a count of agreeing conditions, not a win probability. The observation range, invalidation reference and opposing liquidity estimate are not instructions to enter or exit a trade.";
-}
 function evaluate(){
  if(state.candles.length<10)return;
  const z=zoneLevels();if(!z)return;
@@ -207,7 +178,7 @@ function evaluate(){
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
  $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · Binance depth "+(d.ratio*100).toFixed(0)+"% bids";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);
- $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);updateJohnScenario(f,d,z);
+ $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
 }
 function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.ws=[];if(state.reconnectTimer)clearTimeout(state.reconnectTimer);}
