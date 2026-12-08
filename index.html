@@ -385,30 +385,26 @@ async function sendPredictionTelegramAlert(p){
  if(!p||predictionTelegramPending)return;
  const sentKey=STORAGE_KEY+":telegram-prediction:"+p.id;
  const cadenceKey=STORAGE_KEY+":telegram-last-sent:"+p.symbol;
- try{if(localStorage.getItem(sentKey)==="sent")return;const previous=Number(localStorage.getItem(cadenceKey))||0;if(Date.now()-previous<1800000)return;}catch(e){}
+ try{if(localStorage.getItem(sentKey)==="sent")return;const previous=Number(localStorage.getItem(cadenceKey))||0;if(Date.now()-previous<3600000)return;}catch(e){}
  predictionTelegramPending=true;
  try{
   const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
    type:"prediction",symbol:p.symbol,timeframe:p.interval,
-   bias:p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed conditions",
-   zone:p.zone,price:p.price,bag:p.bag,evidence:p.why,thesis:p.thesis,alignment:p.alignment,
-   topDown:p.topDown?.summary||"Unavailable",reversalStatus:p.reversalStatus,
-   nextBag:p.nextBag?("Capacity "+fmtUSD(p.nextBag.capacity)+" · collected "+fmtUSD(p.nextBag.occupancy)):"Not started",
-   entryStudy:p.regions?regionText(p.regions.entry):"Not assigned",
-   targetStudy:p.regions?regionText(p.regions.target):"Not assigned",
-   invalidationStudy:p.regions?regionText(p.regions.invalidation):"Not assigned"
+   observation:p.regions?regionText(p.regions.entry):"Not available",
+   destination:p.regions?regionText(p.regions.target):"Not available",
+   invalidation:p.regions?regionText(p.regions.invalidation):"Not available"
   })});
   let result={};try{result=await response.json();}catch(e){}
   if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
   try{localStorage.setItem(sentKey,"sent");localStorage.setItem(cadenceKey,String(Date.now()));}catch(e){}
-  log("Automatic 30-minute multi-timeframe reading sent to Telegram.");
- }catch(e){log("Prediction saved, but Telegram delivery failed: "+e.message);}
+  log("Automatic hourly market-study alert sent to Telegram.");
+ }catch(e){log("Hourly study saved, but Telegram delivery failed: "+e.message);}
  finally{predictionTelegramPending=false;}
 }
 let predictionGenerationPending=false;
 async function generatePrediction(force=false){
  if(predictionGenerationPending)return;
- if(!force&&Date.now()-lastPredictionAt<1800000)return;
+ if(!force&&Date.now()-lastPredictionAt<3600000)return;
  predictionGenerationPending=true;
  try{
   let topDown;
@@ -422,7 +418,7 @@ async function generatePrediction(force=false){
   }
   lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
   selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
-  log("New 30-minute educational multi-timeframe reading recorded: "+p.zone+".");
+  log("New hourly educational multi-timeframe reading recorded: "+p.zone+".");
   sendPredictionTelegramAlert(p);
  }finally{predictionGenerationPending=false;}
 }
@@ -529,28 +525,19 @@ function adaptiveCapacity(direction,f){
  lastCapacityCalibration={historicalCapacity:history.value,historySamples:history.samples,strongSamples:history.strongSamples||0,weakSamples:history.weakSamples||0,windowSize:history.windowSize,depthCapacity,capacity,method:history.method};
  return capacity;
 }
-async function sendJourneyTelegramAlert(type,j){
- const sentKey=type==="capacity"?"capacityAlertSent":"completionAlertSent";
- const pendingKey=type==="capacity"?"capacityAlertPending":"completionAlertPending";
- if(!j||j[sentKey]||j[pendingKey])return;
- const retryKey=type==="capacity"?"capacityAlertRetryAfter":"completionAlertRetryAfter";
- if(Number(j[retryKey])>Date.now())return;
- j[pendingKey]=true;saveState();
+async async function sendJourneyTelegramAlert(type,j){
+ if(type!=="journey_start"||!j||j.startAlertSent||j.startAlertPending)return;
+ j.startAlertPending=true;saveState();
  try{
   const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-   type,symbol:$("symbol").value.toUpperCase(),timeframe:$("interval").value,
-   direction:j.direction===1?"Demand to supply":"Supply to demand",
-   capacity:state.capacity,occupancy:state.bag,target:j.targetPrice
+   type:"journey_start",symbol:$("symbol").value.toUpperCase(),timeframe:$("interval").value,
+   direction:j.direction===1?"Demand to supply":"Supply to demand",price:j.startPrice
   })});
   let result={};try{result=await response.json();}catch(e){}
   if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
-  j[sentKey]=true;j[retryKey]=0;log(type==="capacity"?"Telegram alert sent: bag capacity reached.":"Telegram alert sent: journey completed.");
- }catch(e){
-  j[retryKey]=Date.now()+60000;
-  log("Telegram alert not sent: "+e.message+". Retrying in 60 seconds.");
-  j[sentKey]=false;
- }
- finally{j[pendingKey]=false;saveState();}
+  j.startAlertSent=true;log("Telegram alert sent: John started a new journey.");
+ }catch(e){log("Journey-start Telegram alert failed: "+e.message);}
+ finally{j.startAlertPending=false;saveState();}
 }
 function startJourney(direction,z,lockedCapacity){
  const target=direction===1?z.s:z.d;
@@ -560,6 +547,7 @@ function startJourney(direction,z,lockedCapacity){
  state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false};
  state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
+ sendJourneyTelegramAlert("journey_start",state.journey);
 }
 function journeyProgress(){
  if(!state.journey||!state.targetPrice)return {distance:0,time:0,total:0};
