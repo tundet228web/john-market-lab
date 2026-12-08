@@ -8,16 +8,16 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
 header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}.status{display:flex;gap:8px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}.dot.on{background:var(--green)}
-main{max-width:1400px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr);gap:14px}
+main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}select,button{background:#17243a;border:1px solid #344761;color:var(--text);padding:9px 11px;border-radius:8px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--blue)}
-.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:430px;position:relative}canvas{width:100%;height:100%;display:block}
+.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:590px;position:relative}canvas{width:100%;height:100%;display:block}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{background:#0c1423;border:1px solid var(--line);border-radius:10px;padding:11px}.metric b{display:block;font-size:19px;margin-top:4px}.metric span{color:var(--muted);font-size:12px}
 .bar{height:9px;background:#26364c;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--green));border-radius:9px}
 h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;background:#0b1423;border:1px solid var(--line);margin-top:12px}.decision strong{font-size:15px}.pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;background:#21334b;color:#cfe1ff}
 .log{max-height:235px;overflow:auto;font-size:12px;line-height:1.5}.log div{padding:7px 0;border-bottom:1px solid #1d2a3e}.log time{color:var(--muted);margin-right:6px}
 .footer{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.55}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
-@media(max-width:850px){main{grid-template-columns:1fr}.chartwrap{height:360px}.footer{grid-column:auto}}
+@media(max-width:850px){main{grid-template-columns:1fr}.chartwrap{height:440px}.footer{grid-column:auto}}
 </style></head>
 <body>
 <header><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
@@ -34,6 +34,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
  <div class="metrics">
   <div class="metric"><span>John’s collected orders</span><b id="bag">—</b><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
   <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
+  <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small>Locked capacity minus collected orders</small></div>
   <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
   <div class="metric"><span>Journey progress (price + time)</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
@@ -63,10 +64,13 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const STORAGE_KEY="johnMarketLab:v2";
+const STORAGE_KEY="johnMarketLab:markets:v1";
 const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null};
-function saveState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:2,symbol:$("symbol").value,interval:$("interval").value,marketKey:state.marketKey,bag:state.bag,rawBag:state.rawBag,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()}));}catch(e){console.warn("Could not save journey",e);}}
-function restoreState(){try{const raw=localStorage.getItem(STORAGE_KEY);if(!raw)return;const d=JSON.parse(raw);if(d.version!==2)return;if(d.symbol)$("symbol").value=d.symbol;if(d.interval)$("interval").value=d.interval;state.marketKey=d.marketKey||null;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore journey",e);}}
+function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
+function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
+function resetMarketState(){state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.processedTradeIds=new Set();}
+function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.capacityLocked=!!d.capacityLocked;}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+function restoreState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(store.selectedSymbol)$("symbol").value=store.selectedSymbol;if(store.selectedInterval)$("interval").value=store.selectedInterval;state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;restoreMarketState(state.marketKey);}catch(e){console.warn("Could not restore journey",e);}}
 const fmt=n=>Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
 const fmtUSD=n=>Number.isFinite(n)?"$"+n.toLocaleString(undefined,{maximumFractionDigits:0}):"—";
 const venueState={bybit:null,okx:null,dex:null,bybitBook:null,okxBook:null};
@@ -79,14 +83,15 @@ function depth(){let b=0,a=0;for(const x of state.book.bids.slice(0,20))b+=Numbe
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const w=r.width,h=r.height,c=state.candles.slice(-70);ctx.clearRect(0,0,w,h);
+ const w=r.width,h=r.height,c=state.candles.slice(-120);ctx.clearRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for candle data…",20,30);return;}
- let lo=Math.min(...c.map(v=>v.l)),hi=Math.max(...c.map(v=>v.h));const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
+ let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
  const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
  ctx.font="11px system-ui";ctx.strokeStyle="#24334a";ctx.fillStyle="#8da0bb";
  for(let k=0;k<5;k++){const yy=24+k*(h-48)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.fillText(fmt(hi-k*(hi-lo)/4),w-52,yy-4);}
  const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle="#69a7ff";ctx.beginPath();ctx.moveTo(0,y(z.d));ctx.lineTo(w,y(z.d));ctx.stroke();ctx.strokeStyle="#f2c66d";ctx.beginPath();ctx.moveTo(0,y(z.s));ctx.lineTo(w,y(z.s));ctx.stroke();ctx.setLineDash([]);}
  c.forEach((v,i)=>{const xx=x(i),up=v.c>=v.o,col=up?"#24d69a":"#ff647c";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();const top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top));});
+ if(state.targetPrice&&state.journey){const ty=y(state.targetPrice);ctx.strokeStyle="#f2c66d";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-55,ty);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#f2c66d";ctx.fillText("JOHN → "+(state.journey.direction===1?"SELLERS":"BUYERS"),8,Math.max(13,ty-7));ctx.beginPath();ctx.moveTo(w-70,ty);ctx.lineTo(w-58,ty-6);ctx.lineTo(w-58,ty+6);ctx.closePath();ctx.fill();}
  if(state.price){ctx.strokeStyle="#fff";ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(state.price));ctx.lineTo(w-55,y(state.price));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#fff";ctx.fillText(fmt(state.price),w-52,y(state.price)-5);}
 }
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
@@ -161,7 +166,7 @@ function evaluate(){
  else if(blockTouched&&!full){action=blockBroken?"Bag incomplete — order-block break risk":"Bag incomplete — liquidity-sweep risk";reason=blockBroken?"Price crossed and closed beyond the destination block while the bag was incomplete. Reversal is blocked.":"Price probed the destination block while the bag was incomplete. Reversal is blocked; this is marked as a possible liquidity sweep.";mode=blockBroken?"ORDER BLOCK BREAK · BAG NOT FULL":"LIQUIDITY SWEEP · BAG NOT FULL";}
  else if(reached&&!full){action="Destination reached, but reversal is blocked until the bag is full";reason="John has not collected the full locked capacity. No reversal condition is allowed.";mode="DESTINATION · BAG NOT FULL";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
- $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);
+ $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent=j.direction===1?"Sellers’ Market Capacity (locked)":"Buyers’ Market Capacity (locked)";
  $("depthstatus").textContent=state.capacityLocked?"Fixed for this journey · calculated from "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" available CEX books":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
@@ -212,9 +217,9 @@ async function loadDexSnapshot(){
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
- closeSockets();const sym=$("symbol").value.toLowerCase(),interval=$("interval").value,marketKey=sym+"|"+interval,sameMarket=state.marketKey===marketKey;
- state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.processedTradeIds=new Set();state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
- if(!sameMarket){state.bag=0;state.rawBag=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.capacityLocked=false;state.marketKey=marketKey;}
+ saveState();closeSockets();const sym=$("symbol").value.toLowerCase(),interval=$("interval").value,marketKey=sym+"|"+interval,sameMarket=state.marketKey===marketKey;
+ state.candles=[];state.trades=[];state.book={bids:[],asks:[]};state.price=0;state.globalSnapshotsReady=false;venueState.bybitBook=null;venueState.okxBook=null;
+ if(!sameMarket){state.marketKey=marketKey;restoreMarketState(marketKey);}
  setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=150");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;
