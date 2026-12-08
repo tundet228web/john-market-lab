@@ -494,7 +494,7 @@ function connectBackground(sym){
  ws.onopen=()=>setStatus(true,"Background order collector connected");
  ws.onmessage=e=>{try{const m=JSON.parse(e.data),stream=m.stream||"",v=m.data||m;
  if(stream.includes("@aggTrade")){const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
- updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);}
+ updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);updateChartPageInfo();}
  else if(stream.includes("@depth20"))state.book={bids:v.bids||[],asks:v.asks||[]};
  }catch(err){console.error("Background stream error",err);}};
  ws.onerror=()=>setStatus(false,"Background collector connection error");
@@ -503,7 +503,7 @@ function connectBackground(sym){
 function stopBackground(){clearTimeout(state.backgroundReconnectTimer);if(state.backgroundWs){const ws=state.backgroundWs;state.backgroundWs=null;try{ws.close();}catch(e){}}}
 function connect(sym,interval){
  const ws=new WebSocket("wss://data-stream.binance.vision/ws/"+sym+"@kline_"+interval);state.ws.push(ws);
- ws.onmessage=e=>{try{const v=JSON.parse(e.data),k=v.k,bar={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v},last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>200)state.candles.shift();$("change").textContent="Chart timeframe "+interval+" · "+new Date(bar.t).toLocaleTimeString();draw();}catch(err){console.error("Candle stream error",err);}};
+ ws.onmessage=e=>{try{const v=JSON.parse(e.data),k=v.k,bar={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v},last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>200)state.candles.shift();$("change").textContent="Chart timeframe "+interval+" · "+new Date(bar.t).toLocaleTimeString();updateChartPageInfo();draw();}catch(err){console.error("Candle stream error",err);}};
  ws.onerror=()=>log("Chart candle stream error for "+interval);
  ws.onclose=()=>{if($("symbol").value.toLowerCase()===sym&&$("interval").value===interval)state.reconnectTimer=setTimeout(()=>connect(sym,interval),4000);};
 }
@@ -543,13 +543,21 @@ async function load(){
  setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=1000");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
   state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));state.price=state.candles.at(-1).c;
-  try{const bookRes=await fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20");if(!bookRes.ok)throw Error("Depth snapshot HTTP "+bookRes.status);const bookData=await bookRes.json();state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · waiting for live updates";}catch(depthErr){$("depthstatus").textContent="Depth snapshot unavailable · retrying live feed";log("Initial depth snapshot failed: "+depthErr.message);}$("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;setStatus(true,"Chart loaded · background collector active");draw();connect(sym,interval);connectBackground(sym);evaluate();loadGlobalSnapshots();generatePrediction(true);const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
+  try{const bookRes=await fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20");if(!bookRes.ok)throw Error("Depth snapshot HTTP "+bookRes.status);const bookData=await bookRes.json();state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · waiting for live updates";}catch(depthErr){$("depthstatus").textContent="Depth snapshot unavailable · retrying live feed";log("Initial depth snapshot failed: "+depthErr.message);}$("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;updateChartPageInfo();setStatus(true,"Chart loaded · background collector active");draw();connect(sym,interval);connectBackground(sym);evaluate();loadGlobalSnapshots();generatePrediction(true);const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
  }catch(e){setStatus(false,"Connection issue — "+e.message);log("Could not load candles: "+e.message);}
 }
 $("symbol").onchange=load;$("interval").onchange=()=>{if($("predictionInterval"))$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value;load();};$("refresh").onclick=load;
 $("zoomin").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
 $("zoomout").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
 $("zoomreset").onclick=()=>{chartZoom=1;draw();};
+function updateChartPageInfo(){
+ const host=$("chartPageMarket");if(!host)return;
+ const count=state.candles.length,price=state.price?fmt(state.price):"price unavailable";
+ host.textContent=$("symbol").value+" · "+$("interval").value+" · "+price+" · "+count+" candles"+(count?" loaded":" · waiting for candle feed");
+}
+function redrawExpandedChart(){
+ requestAnimationFrame(()=>{draw();requestAnimationFrame(draw);});
+}
 function openChartPage(){
  $("dashboardPage").style.display="none";$("predictionPage").style.display="none";
  $("chartPage").classList.add("active");
@@ -557,9 +565,9 @@ function openChartPage(){
  const legend=chartSection.querySelector(".legend");
  $("chartPageStage").appendChild($(".chartwrap"));
  if(legend)$("chartPageStage").appendChild(legend);
- $("chartPageMarket").textContent=$("symbol").value+" · "+$("interval").value+" · Latest price: "+$("price").textContent;
  $("chartfull").textContent="Chart page open";
- requestAnimationFrame(()=>draw());
+ updateChartPageInfo();
+ redrawExpandedChart();
 }
 function closeChartPage(){
  $("chartPage").classList.remove("active");
@@ -569,7 +577,7 @@ function closeChartPage(){
  chartSection.insertBefore($(".chartwrap"),legend||null);
  $("dashboardPage").style.display="grid";$("predictionPage").style.display="none";
  $("chartfull").textContent="Expand chart";
- requestAnimationFrame(()=>draw());
+ redrawExpandedChart();
 }
 $("chartfull").onclick=openChartPage;
 $("chartPageBack").onclick=closeChartPage;
