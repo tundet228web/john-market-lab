@@ -558,7 +558,8 @@ function evaluate(){
   reversalConfirmed=nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak;
   reversalText=reversalConfirmed?"Confirmed on selected timeframe":"Not confirmed";
   reversalReason="New direction: "+(nb.direction===1?"buyers":"sellers")+". "+(nbAssessment.ready?"Current timeframe: "+(nbAssessment.direction===nb.direction?"supports the new direction":"does not yet support the new direction")+". ":"Waiting for indicator history. ")+(structureBreak?"A completed candle broke the recent opposing swing.":"No completed-candle structure break yet.")+" This is a timeframe-local observation; other timeframes may disagree.";
-  const higherTimeframesAgree=!!(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction);\n  nb.status=reversalConfirmed?(higherTimeframesAgree?"REVERSAL CONFIRMED · MULTI-TF":"LOWER-TF REVERSAL · WAITING HTF"):"COLLECTING / OBSERVING";
+  const higherTimeframesAgree=!!(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction);
+  nb.status=reversalConfirmed?(higherTimeframesAgree?"REVERSAL CONFIRMED · MULTI-TF":"LOWER-TF REVERSAL · WAITING HTF"):"COLLECTING / OBSERVING";
  }
  $("reversalstatus").textContent=nb&&nb.status?nb.status:reversalText;
  $("reversalreason").textContent=reversalReason;
@@ -568,7 +569,8 @@ function evaluate(){
  $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · new bag is separate":"Fresh opposing-side capacity unavailable";
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
  if(nb&&nb.capacity>0&&nb.occupancy>=nb.capacity*.999&&reversalConfirmed){
-  $("nextbagremaining").textContent="100% collected · waiting for broader timeframe agreement";
+  if(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction){const nd=nb.direction,nc=nb.capacity;state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc);log("Next journey started: new bag is 100% collected and higher-to-lower timeframe evidence agrees.");}
+  else $("nextbagremaining").textContent="100% collected · waiting for higher-timeframe agreement";
  }
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent="Journey capacity (locked)";
