@@ -126,12 +126,28 @@ function adaptiveCapacity(direction,f){
  const activityRatio=(f.buy+f.sell)/Math.max(avgDepth,1);
  return avgDepth*clamp(0.85+activityRatio*0.15,0.75,1.5);
 }
+async function sendJourneyTelegramAlert(type,j){
+ const sentKey=type==="capacity"?"capacityAlertSent":"completionAlertSent";
+ const pendingKey=type==="capacity"?"capacityAlertPending":"completionAlertPending";
+ if(!j||j[sentKey]||j[pendingKey])return;
+ j[pendingKey]=true;saveState();
+ try{
+  const response=await fetch("/api/telegram-alert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+   type,symbol:$("symbol").value.toUpperCase(),timeframe:$("interval").value,
+   direction:j.direction===1?"Demand to supply":"Supply to demand",
+   capacity:state.capacity,occupancy:state.bag,target:j.targetPrice
+  })});
+  if(!response.ok)throw new Error("Telegram alert endpoint returned "+response.status);
+  j[sentKey]=true;log(type==="capacity"?"Telegram alert sent: bag capacity reached.":"Telegram alert sent: journey completed.");
+ }catch(e){log("Telegram alert not sent: "+e.message);j[sentKey]=false;}
+ finally{j[pendingKey]=false;saveState();}
+}
 function startJourney(direction,z,lockedCapacity){
  const target=direction===1?z.s:z.d;
  const fallback=state.price*(direction===1?1.005:0.995);
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
- state.journey={startPrice:state.price,startedAt:Date.now(),direction,targetPrice};
+ state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false};
  state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.capacity=Math.max(0,lockedCapacity||0);state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey.");
 }
@@ -167,12 +183,13 @@ function evaluate(){
  const progress=journeyProgress(),capacityProgress=state.capacity>0?clamp(state.journeyHandled/state.capacity,0,1):0;
  const full=state.capacity>0&&state.bag>=state.capacity*.999;
  const reached=j.direction===1?state.price>=j.targetPrice:state.price<=j.targetPrice;
+ if(full)sendJourneyTelegramAlert("capacity",j);
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
  let reason="Capacity adapts to available visible CEX depth and recent trading activity. Bag progress combines 70% price distance and 30% elapsed journey time (up to 10 minutes).";
  let mode="TRAVELLING · COLLECTING";
  const last=state.candles.at(-1),blockTouched=j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice,blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){action="John completed the journey — preparing the next market cycle";reason="The bag reached its full physical occupancy and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John filled the current bag capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextDirection=pressure>.53?1:pressure<.47?-1:(j.direction===1?-1:1);const nextCapacity=adaptiveCapacity(nextDirection,flow());if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for fresh visible order-book depth.");}}},2500);}}
+ else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="John completed the journey — preparing the next market cycle";reason="The bag reached its full physical occupancy and the destination was reached. The next cycle will be assessed automatically; this does not mean price must reverse.";mode="JOURNEY COMPLETE";if(!j.completed){j.completed=true;log("John filled the current bag capacity and reached the destination.");setTimeout(()=>{if(state.journey===j){const nextDirection=pressure>.53?1:pressure<.47?-1:(j.direction===1?-1:1);const nextCapacity=adaptiveCapacity(nextDirection,flow());if(nextCapacity>0){startJourney(nextDirection,zoneLevels()||z,nextCapacity);saveState();}else{j.completed=false;log("Next cycle is waiting for fresh visible order-book depth.");}}},2500);}}
  else if(blockTouched&&!full){action=blockBroken?"Journey incomplete — destination level crossed":"Journey incomplete — destination level tested";reason=blockBroken?"Price crossed and closed beyond the estimated destination zone before capacity completion. The model will not start a new journey.":"Price tested the estimated destination zone before capacity completion. The model will not start a new journey.";mode=blockBroken?"DESTINATION CROSSED · INCOMPLETE":"DESTINATION TEST · INCOMPLETE";}
  else if(reached&&!full){action="Destination reached, but the journey is not complete";reason="The current bag still has remaining capacity. No new journey or reversal is permitted.";mode="DESTINATION · INCOMPLETE";}
  else if(full){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached.";mode="CAPACITY COMPLETE · WAITING";}
