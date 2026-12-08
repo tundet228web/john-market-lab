@@ -60,11 +60,12 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
   <div class="metric"><span>DEX pools found</span><b id="dexpools">—</b><small id="dexstatus">Searching supported public pools…</small></div>
   <div class="metric"><span>DEX pool liquidity (sample)</span><b id="dexliq">—</b></div>
   <div class="metric"><span>DEX swaps (24h, sample)</span><b id="dexswaps">—</b></div>
+  <div class="metric"><span>DEX buy-side share (24h)</span><b id="dexbuyshare">—</b><small id="dexflowdetail">Swap-count estimate · separate timeframe</small></div>
  </div>
- <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John's bag uses observable trades and order-book depth from Binance, Bybit and OKX when available. DEX pool liquidity remains a separate reference and is not added to CEX order-book capacity. Coverage is partial, not every crypto order or pool.</p></div>
+ <div class="decision"><strong>Coverage and data quality</strong><p class="muted" id="coverage">John compares observable Binance trades and visible order-book depth across Binance, Bybit and OKX when available. DEXScreener supplies a sample of matching DEX pools and 24-hour swap counts. DEX liquidity is not added to CEX order-book capacity, and DEX swap counts are not treated as live CEX orders. Coverage is partial, not every exchange, chain, order or pool.</p></div>
  <h2 style="margin-top:16px">John's decision log</h2><div class="log" id="log"><div>Waiting for live market data…</div></div>
 </aside>
-<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated once from the average visible opposing-side notional depth available from Binance, Bybit and OKX, with a modest activity adjustment. That capacity is then locked for the entire journey and is not recalculated while John travels. DEX pool liquidity is displayed separately and is not treated as CEX order-book depth. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy can rise or fall: aligned flow is modelled as collection, opposing flow during movement toward the destination as delivery, and opposing flow during movement away as a partial return. Journey capacity processed is tracked separately so deliveries do not erase completed work. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
+<div class="footer"><b>How the automatic model works:</b> John starts a journey toward the opposing estimated zone. At the start of each journey, capacity is calculated from available visible opposing-side order-book depth across Binance, Bybit and OKX, with a modest activity adjustment. Combined CEX depth is used for the depth-pressure reading; DEXScreener contributes a separate sample of pool liquidity and 24-hour swap-count balance. DEX figures are not added to CEX order-book capacity because pool liquidity and swap counts are different measurements. Bag progress is gated by a combination of 70% price distance travelled and 30% elapsed time (up to 10 minutes); qualifying executed Binance trades are counted once, and the bag cannot exceed the locked journey capacity. This is an experimental educational simulation, not a complete view of all market orders or a reliable reversal predictor. Public feeds omit hidden orders, unsupported venues and some pools. Current bag occupancy can rise or fall: aligned flow is modelled as collection, opposing flow during movement toward the destination as delivery, and opposing flow during movement away as a partial return. Journey capacity processed is tracked separately so deliveries do not erase completed work. A new journey is permitted only after the locked journey capacity has been processed and the destination zone is reached. These event labels are model assumptions, not verified physical deliveries or returns. This page does not place trades.</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -83,7 +84,12 @@ function setStatus(ok,msg){$("dot").className="dot"+(ok?" on":"");$("connection"
 function log(msg){const d=document.createElement("div");const t=document.createElement("time");t.textContent=new Date().toLocaleTimeString()+" ";d.append(t,document.createTextNode(msg));$("log").prepend(d);while($("log").children.length>35)$("log").lastChild.remove();}
 function zoneLevels(){const c=state.candles.slice(-40);if(c.length<5)return null;const lows=c.map(x=>x.l),highs=c.map(x=>x.h);return {d:Math.min(...lows.slice(0,-2)),s:Math.max(...highs.slice(0,-2))};}
 function flow(){const now=Date.now();state.trades=state.trades.filter(t=>now-t.t<60000);let buy=0,sell=0;for(const t of state.trades){if(t.buy)buy+=t.p*t.q;else sell+=t.p*t.q;}return {buy,sell,ratio:buy+sell?buy/(buy+sell):.5};}
-function depth(){let b=0,a=0;for(const x of state.book.bids.slice(0,20))b+=Number(x[0])*Number(x[1]);for(const x of state.book.asks.slice(0,20))a+=Number(x[0])*Number(x[1]);return {b,a,ratio:b+a?b/(b+a):.5};}
+function depth(){
+ const books=[state.book,venueState.bybitBook,venueState.okxBook].filter(x=>x&&(x.bids?.length||x.asks?.length));
+ let b=0,a=0;
+ for(const book of books){for(const x of (book.bids||[]).slice(0,20))b+=Number(x[0])*Number(x[1]);for(const x of (book.asks||[]).slice(0,20))a+=Number(x[0])*Number(x[1]);}
+ return {b,a,ratio:b+a?b/(b+a):.5,venues:books.length};
+}
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -203,7 +209,7 @@ function evaluate(){
  $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
  $("journeydetail").textContent="Capacity processed "+(capacityProgress*100).toFixed(1)+"% · price distance "+(progress.distance*100).toFixed(1)+"%";
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
- $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · Binance depth "+(d.ratio*100).toFixed(0)+"% bids";
+ $("pressdetail").textContent="Taker flow "+(f.ratio*100).toFixed(0)+"% buy · combined CEX depth "+(d.ratio*100).toFixed(0)+"% bids across "+d.venues+" venue(s)";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=state.candles.map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=pressure>.53&&state.price>=ema21,bearish=pressure<.47&&state.price<=ema21;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook(f,d);
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();
@@ -254,9 +260,16 @@ async function loadDexSnapshot(){
  const base=$("symbol").value.replace("USDT","");
  try{const r=await fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(base));if(!r.ok)throw Error("DEX API "+r.status);const data=await r.json();
   const pairs=(data.pairs||[]).filter(p=>{const b=(p.baseToken?.symbol||"").toUpperCase(),q=(p.quoteToken?.symbol||"").toUpperCase();return (b===base||q===base)&&Number(p.liquidity?.usd)>0;}).sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0)).slice(0,20);
-  const liquidity=pairs.reduce((s,p)=>s+(Number(p.liquidity?.usd)||0),0),swaps=pairs.reduce((s,p)=>s+(Number(p.txns?.h24?.buys)||0)+(Number(p.txns?.h24?.sells)||0),0);
-  venueState.dex={pairs,liquidity,swaps};$("dexpools").textContent=pairs.length;$("dexliq").textContent=fmtUSD(liquidity);$("dexswaps").textContent=swaps.toLocaleString();$("dexstatus").textContent=pairs.length?"Top matching returned pools · multiple chains":"No matching pools returned";
- }catch(e){venueState.dex=null;$("dexpools").textContent="—";$("dexliq").textContent="—";$("dexswaps").textContent="—";$("dexstatus").textContent="Feed unavailable · "+e.message;}
+  const liquidity=pairs.reduce((s,p)=>s+(Number(p.liquidity?.usd)||0),0),
+   buys=pairs.reduce((s,p)=>s+(Number(p.txns?.h24?.buys)||0),0),
+   sells=pairs.reduce((s,p)=>s+(Number(p.txns?.h24?.sells)||0),0),
+   swaps=buys+sells,buyShare=swaps?buys/swaps:.5;
+  venueState.dex={pairs,liquidity,swaps,buys,sells,buyShare};
+  $("dexpools").textContent=pairs.length;$("dexliq").textContent=fmtUSD(liquidity);$("dexswaps").textContent=swaps.toLocaleString();
+  $("dexbuyshare").textContent=swaps?(buyShare*100).toFixed(1)+"%":"—";
+  $("dexflowdetail").textContent=swaps?buys.toLocaleString()+" buys · "+sells.toLocaleString()+" sells":"No 24h swap-count data";
+  $("dexstatus").textContent=pairs.length?"Top matching returned pools · multiple chains · sample only":"No matching pools returned";
+ }catch(e){venueState.dex=null;$("dexpools").textContent="—";$("dexliq").textContent="—";$("dexswaps").textContent="—";$("dexbuyshare").textContent="—";$("dexflowdetail").textContent="DEX feed unavailable";$("dexstatus").textContent="Feed unavailable · "+e.message;}
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
