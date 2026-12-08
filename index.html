@@ -111,6 +111,10 @@ main#dashboardPage{margin-left:238px}
 <aside class="panel">
  <h2>John — automatic state</h2>
  <div class="metrics">
+  <div class="metric"><span>Historical replay · saved research</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Historical candle estimates, separate from live bag occupancy.</small></div>
+  <div class="metric"><span>Historical quote volume</span><b id="replayvolume">—</b><small id="replayvolumeDetail">Waiting for saved replay data.</small></div>
+  <div class="metric"><span>Estimated historical taker-buy share</span><b id="replaybuyshare">—</b><small id="replayflowdetail">Derived from Binance candle aggregates; not complete order flow.</small></div>
+  <div class="metric"><span>Historical candles processed</span><b id="replaybars">—</b><small id="replayrange">Replay period not loaded.</small></div>
   <div class="metric"><span>Current bag occupancy</span><b id="bag">—</b><small id="bagorigin">Bag source: waiting for John’s direction</small><div class="bar"><i id="bagbar"></i></div><small id="bagdetail">Waiting for journey calculation.</small></div>
   <div class="metric"><span>Total orders collected</span><b id="collectiontotal">—</b><small>Cumulative qualifying executed-trade notional</small></div>
   <div class="metric"><span>Modelled deliveries</span><b id="deliverytotal">—</b><small>Opposing flow while moving toward destination</small></div>
@@ -744,7 +748,30 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
  const sw=swingStructureAnalysis(assessment&&assessment.direction?assessment.direction:0);swingOrderBlockLevels=sw&&sw.ob?{low:sw.ob.low,high:sw.ob.high,direction:sw.direction}:null;$("swingclass").textContent=sw?sw.classification:"Waiting for structure";$("swingbreak").textContent=sw&&sw.breakLevel?fmt(sw.breakLevel):"No confirmed break";$("swingretracement").textContent=sw&&sw.retracement!==null?sw.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=sw&&sw.ob?fmt(sw.ob.low)+" – "+fmt(sw.ob.high):"Not identified";$("swingdetail").textContent=sw?sw.detail:"Waiting for enough closed candles and a directional swing.";
 }
+function renderHistoricalReplay(){
+ const r=state.historicalReplay;
+ const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ if(!r||typeof r!=="object"){
+  put("replaystatus","No saved replay loaded");
+  put("replaydetail","Historical replay exists in the database for BTCUSDT 1h and 4h. Select one of those timeframes and refresh.");
+  put("replayvolume","—");put("replayvolumeDetail","No replay figures in this browser state.");
+  put("replaybuyshare","—");put("replayflowdetail","Historical candle proxy only.");
+  put("replaybars","—");put("replayrange","No replay range loaded.");
+  return;
+ }
+ const base=Number(r.baseVolume)||0, buy=Number(r.takerBuyBase)||0, share=base>0?buy/base*100:null;
+ const bars=Number(r.barsProcessed)||0, quote=Number(r.quoteVolume)||0;
+ put("replaystatus","Historical replay loaded");
+ put("replaydetail",(r.source||"historical candle proxy")+" · completed "+(r.completedAt?new Date(r.completedAt).toLocaleString():""));
+ put("replayvolume",fmtUSD(quote));
+ put("replayvolumeDetail","Base volume: "+base.toLocaleString(undefined,{maximumFractionDigits:4}));
+ put("replaybuyshare",share===null?"—":share.toFixed(1)+"%");
+ put("replayflowdetail","Estimated taker-buy share from candle aggregates; not full exchange order flow.");
+ put("replaybars",bars.toLocaleString());
+ put("replayrange",(r.replayFrom?new Date(r.replayFrom).toLocaleDateString():"")+" – "+(r.replayTo?new Date(r.replayTo).toLocaleDateString():""));
+}
 function evaluate(){
+ renderHistoricalReplay();
  if(state.candles.length<10){renderIdleAutomaticState("John is waiting for enough completed market candles.");return;}
  const z=zoneLevels();if(!z){renderIdleAutomaticState("John is waiting for enough candle history to calculate demand and supply zones.");return;}
  const f=flow(),d=depth(),assessment=assessMarketDirection(),direction=assessment.direction;
