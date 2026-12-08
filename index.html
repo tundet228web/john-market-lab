@@ -250,7 +250,8 @@ async function restoreRemoteMarketState(key,loadId){
   const merged={...(local||{}),...(remoteAt>localAt?remote.state:{}),historicalReplay:remote.state.historicalReplay||local?.historicalReplay||null,savedAt:Math.max(remoteAt,localAt)};
   store[key]=merged;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
   if(state.marketKey===key){
-   if(remoteAt>localAt)restoreMarketState(key);
+   const remoteHasJourney=!!remote.state.journey||!!remote.state.nextBag||Number(remote.state.capacity)>0||Number(remote.state.bag)>0;
+   if(remoteAt>localAt&&remoteHasJourney)restoreMarketState(key);
    else state.historicalReplay=merged.historicalReplay||null;
    renderHistoricalReplay();
   }
