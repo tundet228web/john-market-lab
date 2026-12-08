@@ -11,7 +11,7 @@ h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}.status{display:flex;
 main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}select,button{background:#17243a;border:1px solid #344761;color:var(--text);padding:9px 11px;border-radius:8px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--blue)}
-.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:590px;position:relative}canvas{width:100%;height:100%;display:block}
+.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:680px;position:relative}.chartwrap:fullscreen{height:100vh;background:#080d18;padding:12px}.chartwrap:fullscreen canvas{height:100%}canvas{width:100%;height:100%;display:block}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{background:#0c1423;border:1px solid var(--line);border-radius:10px;padding:11px}.metric b{display:block;font-size:19px;margin-top:4px}.metric span{color:var(--muted);font-size:12px}
 .bar{height:9px;background:#26364c;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--green));border-radius:9px}
 h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;background:#0b1423;border:1px solid var(--line);margin-top:12px}.decision strong{font-size:15px}.pill{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;background:#21334b;color:#cfe1ff}
@@ -24,7 +24,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 <main>
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
- <select id="interval"><option>1s</option><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button></div>
+ <select id="interval"><option>1s</option><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button><button id="zoomout" type="button">− Zoom</button><button id="zoomin" type="button">+ Zoom</button><button id="zoomreset" type="button">Reset view</button><button id="chartfull" type="button">Expand chart</button></div>
  <div class="muted">Latest traded price</div><div class="price" id="price">—</div><div class="muted" id="change">Loading candles…</div>
  <div class="chartwrap"><canvas id="chart"></canvas></div>
  <div class="legend"><span><i class="swatch" style="background:#24d69a"></i>Bull candle</span><span><i class="swatch" style="background:#ff647c"></i>Bear candle</span><span><i class="swatch" style="background:#69a7ff"></i>Demand estimate</span><span><i class="swatch" style="background:#f2c66d"></i>Supply estimate</span></div>
@@ -40,6 +40,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
   <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small>Locked capacity minus current bag occupancy</small></div>
   <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
   <div class="metric"><span>Journey capacity processed</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
+  <div class="metric"><span>Estimated time to destination</span><b id="journeyeta">—</b><small id="journeyetadetail">Estimate based on recent completed candles.</small></div>
   <div class="metric"><span>Market pressure</span><b id="pressure">—</b><span id="pressdetail">Waiting for trades</span></div>
   <div class="metric"><span>Estimated demand zone</span><b id="demand">—</b></div>
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
@@ -70,6 +71,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 <script>
 const $=id=>document.getElementById(id);
 const STORAGE_KEY="johnMarketLab:markets:v1";
+let chartZoom=1;
 const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,processedTradeIds:new Set(),capacityLocked:false,globalSnapshotsReady:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
 function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,capacityLocked:state.capacityLocked,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
@@ -86,6 +88,23 @@ const TIMEFRAME_MS={"1s":1000,"1m":60000,"3m":180000,"5m":300000,"15m":900000,"3
 function timeframeMs(){return TIMEFRAME_MS[$("interval").value]||900000;}
 function closedCandles(){const duration=timeframeMs(),now=Date.now();return state.candles.filter(c=>c.t+duration<=now);}
 function zoneLevels(){const c=closedCandles().slice(-40);if(c.length<5)return null;const lows=c.map(x=>x.l),highs=c.map(x=>x.h);return {d:Math.min(...lows.slice(0,-2)),s:Math.max(...highs.slice(0,-2))};}
+function formatEta(ms){
+ if(!Number.isFinite(ms)||ms<=0)return "Not enough history";
+ const mins=Math.max(1,Math.round(ms/60000));
+ if(mins<60)return "about "+mins+" min";
+ const hours=Math.round(mins/60);
+ if(hours<48)return "about "+hours+" hours";
+ return "about "+(Math.round(hours/24*10)/10)+" days";
+}
+function estimateJourneyEta(j){
+ const c=closedCandles().slice(-31);
+ if(!j||!state.price||c.length<8)return {label:"Collecting market history",detail:"ETA appears after enough completed candles are available."};
+ let sum=0,n=0;
+ for(let i=1;i<c.length;i++){const v=c[i],p=c[i-1],tr=Math.max(v.h-v.l,Math.abs(v.h-p.c),Math.abs(v.l-p.c));if(tr>0&&Number.isFinite(tr)){sum+=tr;n++;}}
+ if(n<6)return {label:"Not enough market history",detail:"Waiting for more completed candles."};
+ const avg=sum/n,dist=Math.abs(j.targetPrice-state.price),ms=dist/avg*timeframeMs();
+ return {label:formatEta(ms),detail:"Estimated range: "+formatEta(ms*.65)+"–"+formatEta(ms*1.7)+", based on the last "+n+" closed candles' average true range ("+$("interval").value+"). Updates with price and volatility; not a deadline."};
+}
 function flow(){const now=Date.now();state.trades=state.trades.filter(t=>now-t.t<60000);let buy=0,sell=0;for(const t of state.trades){if(t.buy)buy+=t.p*t.q;else sell+=t.p*t.q;}return {buy,sell,ratio:buy+sell?buy/(buy+sell):.5};}
 function depth(){
  const books=[state.book,venueState.bybitBook,venueState.okxBook].filter(x=>x&&(x.bids?.length||x.asks?.length));
@@ -96,7 +115,7 @@ function depth(){
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const w=r.width,h=r.height,c=state.candles.slice(-120);ctx.clearRect(0,0,w,h);
+ const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom)),c=state.candles.slice(-visible);ctx.clearRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for candle data…",20,30);return;}
  let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
  const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
@@ -232,7 +251,8 @@ function evaluate(){
  $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
  $("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% currently occupied · journey flow processed "+fmt(state.journeyHandled):"Waiting for visible depth";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
- $("destinationdetail").textContent=j.direction===1?"Heading towards the estimated supply zone":"Heading towards the estimated demand zone";
+ $("destinationdetail").textContent="Heading towards the estimated "+(j.direction===1?"supply":"demand")+" zone at "+fmt(j.targetPrice);
+ const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
  $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
  $("journeydetail").textContent="Capacity processed "+(capacityProgress*100).toFixed(1)+"% · price distance "+(progress.distance*100).toFixed(1)+"%";
  $("pressure").textContent=pressure>.54?"BUYERS":pressure<.46?"SELLERS":"BALANCED";
@@ -309,6 +329,13 @@ async function load(){
   try{const bookRes=await fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20");if(!bookRes.ok)throw Error("Depth snapshot HTTP "+bookRes.status);const bookData=await bookRes.json();state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · waiting for live updates";}catch(depthErr){$("depthstatus").textContent="Depth snapshot unavailable · retrying live feed";log("Initial depth snapshot failed: "+depthErr.message);}$("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;setStatus(true,"Chart loaded · background collector active");draw();connect(sym,interval);connectBackground(sym);evaluate();loadGlobalSnapshots();
  }catch(e){setStatus(false,"Connection issue — "+e.message);log("Could not load candles: "+e.message);}
 }
-$("symbol").onchange=load;$("interval").onchange=load;$("refresh").onclick=load;window.addEventListener("resize",draw);
+$("symbol").onchange=load;$("interval").onchange=load;$("refresh").onclick=load;
+$("zoomin").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
+$("zoomout").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
+$("zoomreset").onclick=()=>{chartZoom=1;draw();};
+$("chartfull").onclick=async()=>{try{if(!document.fullscreenElement)await $(".chartwrap").requestFullscreen();else await document.exitFullscreen();}catch(e){log("Full-screen mode is unavailable in this browser.");}};
+document.addEventListener("fullscreenchange",()=>{$("chartfull").textContent=document.fullscreenElement?"Exit expanded chart":"Expand chart";draw();});
+$("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
+window.addEventListener("resize",draw);
 restoreState();state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();load();setInterval(evaluate,1500);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
