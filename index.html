@@ -176,7 +176,14 @@ function evaluate(){
  if(!state.journey&&state.globalSnapshotsReady){const initialCapacity=adaptiveCapacity(direction,f);if(initialCapacity>0)startJourney(direction,z,initialCapacity);}
  if(!state.journey)return;
  const j=state.journey;
- const progress=journeyProgress();
+ for(const t of state.trades){
+  if(!state.processedTradeIds.has(t.id)){
+   if((j.direction===1&&t.buy)||(j.direction===-1&&!t.buy))state.rawBag+=t.p*t.q;
+   state.processedTradeIds.add(t.id);
+  }
+ }
+ const progress=journeyProgress(),allowed=state.capacity*progress.total;
+ state.bag=Math.min(state.capacity,state.rawBag,allowed);
  const full=state.capacity>0&&state.bag>=state.capacity*.999;
  const reached=j.direction===1?state.price>=j.targetPrice:state.price<=j.targetPrice;
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
@@ -184,10 +191,10 @@ function evaluate(){
  let mode="TRAVELLING · COLLECTING";
  const last=state.candles.at(-1),blockTouched=j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice,blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — delivery phase";reason="Reaching the destination does not trigger reversal. John must deliver the carried goods; only an empty bag permits the next journey in the opposite direction.";mode="DESTINATION · DELIVERING";}
+ else if(reached&&full){action="John reached the "+state.target+" zone with a full bag — reversal watch";reason="The bag is full and the destination has been reached. A reversal is eligible to be monitored, but is not confirmed or guaranteed.";mode="DESTINATION · BAG FULL";}
  else if(blockTouched&&!full){action=blockBroken?"Bag incomplete — order-block break risk":"Bag incomplete — liquidity-sweep risk";reason=blockBroken?"Price crossed and closed beyond the destination block while the bag was incomplete. Reversal is blocked.":"Price probed the destination block while the bag was incomplete. Reversal is blocked; this is marked as a possible liquidity sweep.";mode=blockBroken?"ORDER BLOCK BREAK · BAG NOT FULL":"LIQUIDITY SWEEP · BAG NOT FULL";}
  else if(reached&&!full){action="Destination reached, but reversal is blocked until the bag is full";reason="John has not collected the full locked capacity. No reversal condition is allowed.";mode="DESTINATION · BAG NOT FULL";}
- else if(full){action="John’s bag is full — deliveries must empty it before the next collection";reason="The bag has reached its fixed capacity. Opposite-direction trades reduce the bag as simulated deliveries. John cannot collect beyond capacity or reverse into a new collection cycle until the bag is empty.";mode="BAG FULL · DELIVERING";}
+ else if(full){action="John’s bag is full — waiting for the destination zone";reason="Collection is capped at capacity. John cannot add more during this journey.";mode="BAG FULL · WAITING";}
  $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent=j.direction===1?"Sellers’ Market Capacity (locked)":"Buyers’ Market Capacity (locked)";
  $("depthstatus").textContent=state.capacityLocked?"Fixed for this journey · calculated from "+(1+(venueState.bybitBook?1:0)+(venueState.okxBook?1:0))+" available CEX books":"Waiting for supported CEX order-book depth";
@@ -219,25 +226,7 @@ function connectBackground(sym){
  ws.onopen=()=>setStatus(true,"Background order collector connected");
  ws.onmessage=e=>{try{const m=JSON.parse(e.data),stream=m.stream||"",v=m.data||m;
  if(stream.includes("@aggTrade")){const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
- if(state.journey&&state.capacity>0){
-  const pickup=(state.journey.direction===1&&t.buy)||(state.journey.direction===-1&&!t.buy);
-  const amount=t.p*t.q;
-  if(pickup){
-   const accepted=Math.min(amount,Math.max(0,state.capacity-state.bag));
-   state.bag+=accepted;state.rawBag+=accepted;
-   if(accepted>0)log("John collected "+fmtUSD(accepted)+" of orders. Bag occupancy increased.");
-  }else{
-   const delivered=Math.min(amount,state.bag);
-   state.bag=Math.max(0,state.bag-delivered);
-   if(delivered>0)log("John delivered "+fmtUSD(delivered)+" to buyers. Bag occupancy decreased.");
-   if(state.bag<=0.000001&&state.rawBag>0){
-    const nextDirection=-state.journey.direction;
-    log("John's bag is empty. Journey reversal is now allowed; starting the next collection cycle.");
-    const z=zoneLevels();
-    if(z)startJourney(nextDirection,z,adaptiveCapacity(nextDirection,flow()));
-   }
-  }
- }
+ if(state.journey&&((state.journey.direction===1&&t.buy)||(state.journey.direction===-1&&!t.buy)))state.rawBag+=t.p*t.q;
  updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);}
  else if(stream.includes("@depth20"))state.book={bids:v.bids||[],asks:v.asks||[]};
  }catch(err){console.error("Background stream error",err);}};
