@@ -80,8 +80,8 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
  <div class="decision"><span class="pill">NEXT-MOVE OUTLOOK · EDUCATIONAL</span><p><strong id="outlook">Waiting for enough market data…</strong></p><div class="muted" id="outlookreason">The outlook compares recent trend, momentum, taker flow and visible depth. It is uncertain and is not a futures entry signal.</div></div>
  <div class="decision"><span class="pill">CHART SCENARIO MAP · EDUCATIONAL ONLY</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Observation zone</span><b id="watchzone">—</b></div><div class="metric"><span>Scenario objective</span><b id="scenariotarget">—</b></div><div class="metric"><span>Invalidation reference</span><b id="scenarioinvalid">—</b></div><div class="metric"><span>Scenario status</span><b id="scenariostatus">Waiting</b></div></div><div class="muted" id="scenarioreason" style="margin-top:9px">These are chart-study reference levels, not entry, take-profit or stop-loss instructions. They do not provide a win-rate guarantee.</div></div>
 
-  <h2>10-minute market prediction log</h2>
-  <div class="muted">A fresh educational market scenario is recorded every 10 minutes from John's bag state, closed-candle structure, CEX trades and visible depth. Scenarios are uncertain observations, not trading instructions.</div>
+  <h2>30-minute market prediction log</h2>
+  <div class="muted">A fresh educational market scenario is recorded every 30 minutes from John's bag state, closed-candle structure, CEX trades and visible depth. Scenarios are uncertain observations, not trading instructions.</div>
   <div class="decision" style="margin-top:10px">
    <div class="metrics">
     <div class="metric"><span>Latest scenario</span><b id="predbias">Waiting for data</b></div>
@@ -93,7 +93,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
    <div id="predictionbrief" class="prediction-fields" aria-live="polite"></div>
    <button id="showprediction" type="button">Show latest scenario on chart</button>
   </div>
-  <h2 style="margin-top:14px">Previous 10-minute readings</h2>
+  <h2 style="margin-top:14px">Previous 30-minute readings</h2>
   <div id="predictionhistory" class="log">No recorded scenarios yet.</div>
  <h2 style="margin-top:16px">Live order flow</h2>
  <div class="metrics">
@@ -195,17 +195,41 @@ function regionText(r){
  if(!r)return "Not assigned — mixed conditions or insufficient completed-candle history.";
  return fmt(r.low)+" – "+fmt(r.high)+" (study region only)";
 }
-function makeMarketPrediction(){
+let latestTopDownAnalysis=null;
+const TOP_DOWN_FRAMES=[{tf:"1M",weight:3},{tf:"1w",weight:3},{tf:"1d",weight:2},{tf:"4h",weight:2},{tf:"1h",weight:1},{tf:"30m",weight:1},{tf:"15m",weight:1}];
+function intervalCloseTime(open,tf){
+ if(tf==="1M"){const d=new Date(open);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);}
+ const ms=({"1w":604800000,"1d":86400000,"4h":14400000,"1h":3600000,"30m":1800000,"15m":900000})[tf]||0;
+ return open+ms;
+}
+async function readTopDownTimeframes(){
+ const symbol=$("symbol").value.toUpperCase(),now=Date.now();
+ const results=await Promise.allSettled(TOP_DOWN_FRAMES.map(async item=>{
+  const response=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+symbol+"&interval="+item.tf+"&limit=100");
+  if(!response.ok)throw new Error(item.tf+" feed HTTP "+response.status);
+  const rows=await response.json();
+  const candles=rows.filter(k=>intervalCloseTime(Number(k[0]),item.tf)<=now).map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]}));
+  if(candles.length<25)throw new Error(item.tf+" has insufficient closed candles");
+  const closes=candles.map(c=>c.c),fast=ema(closes.slice(-40),9),slow=ema(closes.slice(-60),21),momentum=rsi(closes.slice(-20),14);
+  const score=(fast>slow?1:fast<slow?-1:0)+(momentum>=55?1:momentum<=45?-1:0);
+  return {timeframe:item.tf,weight:item.weight,score,direction:score>=1?1:score<=-1?-1:0,ema:fast>slow?"EMA bullish":fast<slow?"EMA bearish":"EMA neutral",rsi:momentum};
+ }));
+ const frames=results.map((r,i)=>r.status==="fulfilled"?r.value:{timeframe:TOP_DOWN_FRAMES[i].tf,weight:TOP_DOWN_FRAMES[i].weight,score:0,direction:0,error:r.reason?.message||"Unavailable"});
+ const valid=frames.filter(x=>!x.error),weighted=valid.reduce((sum,x)=>sum+x.score*x.weight,0),weightTotal=valid.reduce((sum,x)=>sum+x.weight,0);
+ const direction=valid.length>=4?(weighted>=4?1:weighted<=-4?-1:0):0;
+ return {ready:valid.length>=4,direction,weighted,weightTotal,frames,summary:frames.map(x=>x.timeframe+": "+(x.error||((x.direction===1?"Bullish":x.direction===-1?"Bearish":"Neutral")+" ("+x.ema+", RSI "+x.rsi.toFixed(1)+")"))).join(" · ")};
+}
+async function makeMarketPrediction(topDown=latestTopDownAnalysis){
  const z=zoneLevels(),a=assessMarketDirection();
  if(!z||!a.ready||!state.price)return null;
- const direction=a.direction,zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
+ const topDirection=topDown&&topDown.ready?topDown.direction:0;const direction=topDirection!==0&&a.direction!==0&&topDirection!==a.direction?0:(topDirection||a.direction),zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
  const price=direction===1?z.s:direction===-1?z.d:null;
  const regions=studyPriceRegions(direction,z);
  const bag=state.capacity>0?(state.bag/state.capacity*100).toFixed(1)+"% occupied":"Capacity unavailable";
  const johnDirection=state.journey?state.journey.direction:0;
  const alignment=!johnDirection?"John has no active locked journey.":johnDirection===direction&&direction!==0?"Market reading and John’s locked destination agree.":direction===0?"John’s journey is locked, but current market evidence is mixed.":"DIVERGENCE: John’s locked destination differs from the current market evidence; do not treat the two as the same movement.";
- const thesis=direction===0?"Signals are mixed; the model does not select a market direction.":("The shared market model currently favours "+(direction===1?"upward movement toward the estimated supply zone":"downward movement toward the estimated demand zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
- return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,regions,bag,score:a.score,why:a.factors.join("; ")+". "+alignment,thesis,alignment,johnDirection,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
+ const multiFrame=topDown&&topDown.ready?"Top-down evidence: "+topDown.summary+". Weighted higher-to-lower timeframe score "+topDown.weighted+".":"Top-down timeframe feeds are incomplete; the selected timeframe alone is not enough to claim multi-timeframe agreement.";const thesis=direction===0?"Signals are mixed or timeframes disagree; the model does not select a market direction.":("The multi-timeframe model currently favours "+(direction===1?"upward movement toward the estimated supply zone":"downward movement toward the estimated demand zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
+ return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,regions,bag,score:a.score,why:a.factors.join("; ")+". "+alignment+" "+multiFrame,thesis,alignment,johnDirection,topDown:topDown||null,reversalStatus:state.nextBag?(state.nextBag.status||"OBSERVING"):"No next bag yet",nextBag:state.nextBag?{capacity:state.nextBag.capacity,occupancy:state.nextBag.occupancy,direction:state.nextBag.direction}:null,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
 }
 function savePredictionHistory(){
  try{localStorage.setItem(STORAGE_KEY+":predictions:v1",JSON.stringify(predictionHistory.slice(-200)));}catch(e){console.warn("Could not save prediction history",e);}
@@ -293,7 +317,7 @@ async function sendPredictionTelegramAlert(p){
   })});
   let result={};try{result=await response.json();}catch(e){}
   if(!response.ok)throw new Error(result.error||("Alert endpoint returned HTTP "+response.status));
-  try{localStorage.setItem(sentKey,"sent");}catch(e){}
+  try{localStorage.setItem(sentKey,"sent");localStorage.setItem(cadenceKey,String(Date.now()));}catch(e){}
   log("Automatic prediction sent to Telegram.");
  }catch(e){log("Prediction saved, but Telegram delivery failed: "+e.message+". A later reading will retry only for its own alert.");}
  finally{predictionTelegramPending=false;}
@@ -309,7 +333,7 @@ function generatePrediction(force=false){
  }
  lastPredictionAt=p.time;predictionHistory.push(p);if(predictionHistory.length>200)predictionHistory.shift();
  selectedPrediction=p;savePredictionHistory();renderPrediction(p);draw();
- log("New 10-minute educational market scenario recorded: "+p.zone+".");
+ log("New 30-minute educational multi-timeframe reading recorded: "+p.zone+".");
  sendPredictionTelegramAlert(p);
 }
 function formatEta(ms){
@@ -521,9 +545,9 @@ function evaluate(){
   reversalConfirmed=nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak;
   reversalText=reversalConfirmed?"Confirmed on selected timeframe":"Not confirmed";
   reversalReason="New direction: "+(nb.direction===1?"buyers":"sellers")+". "+(nbAssessment.ready?"Current timeframe: "+(nbAssessment.direction===nb.direction?"supports the new direction":"does not yet support the new direction")+". ":"Waiting for indicator history. ")+(structureBreak?"A completed candle broke the recent opposing swing.":"No completed-candle structure break yet.")+" This is a timeframe-local observation; other timeframes may disagree.";
-  nb.status=reversalConfirmed?"REVERSAL CONFIRMED":"COLLECTING / OBSERVING";
+  const higherTimeframesAgree=!!(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction);\n  nb.status=reversalConfirmed?(higherTimeframesAgree?"REVERSAL CONFIRMED · MULTI-TF":"LOWER-TF REVERSAL · WAITING HTF"):"COLLECTING / OBSERVING";
  }
- $("reversalstatus").textContent=reversalText;
+ $("reversalstatus").textContent=nb&&nb.status?nb.status:reversalText;
  $("reversalreason").textContent=reversalReason;
  $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
  $("nextbagorigin").textContent=nb?(nb.direction===1?"New buyers’ orders · after prior completion":"New sellers’ orders · after prior completion"):"Waiting for previous journey completion";
@@ -672,5 +696,5 @@ $("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDista
 
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
-restoreState();loadPredictionHistory();$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),15000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
+restoreState();loadPredictionHistory();$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
