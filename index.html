@@ -105,7 +105,7 @@ main#dashboardPage{margin-left:238px}
 <div class="metric"><span>Current bag occupancy</span><b id="homeBag">—</b><small id="homeBagDetail">Waiting for live journey</small><div class="bar"><i id="homeBagBar"></i></div></div>
 <div class="metric"><span>Destination</span><b id="homeDestination">—</b><small id="homeJourney">Journey status loading</small></div>
 <div class="metric"><span>Journey capacity</span><b id="homeCapacity">—</b><small id="homeCapacityDetail">Waiting for capacity calculation</small></div>
-<div class="metric"><span>Remaining bag capacity</span><b id="homeRemainingBag">—</b><small id="homeRemainingBagDetail">Waiting for bag calculation</small></div>
+<div class="metric"><span>Remaining bag capacity</span><b id="homeRemainingBag">—</b><small id="homeRemainingBagDetail">Locked capacity minus current bag occupancy</small></div>
 <div class="metric"><span>Journey capacity processed</span><b id="homeProgress">—</b><small id="homeProgressDetail">Waiting for calculation</small></div>
 <div class="metric"><span>Next bag collection</span><b id="homeNextBag">—</b><small id="homeNextBagDetail">Waiting for previous journey</small></div>
 </div><p class="muted" style="margin:10px 0 0">Detailed inventory, swing structure, historical replay, order flow and scenario logs are in John details.</p></section>
@@ -235,7 +235,7 @@ const johnDetailsHost=$("johnDetailsContent");
 if(johnDetailsHost){const detailPanel=document.querySelector("#dashboardPage aside.panel");if(detailPanel)johnDetailsHost.appendChild(detailPanel);}
 function syncDashboardSummary(){
  const copy=(source,target)=>{const a=$(source),b=$(target);if(a&&b)b.textContent=a.textContent;};
- copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("capacity","homeCapacity");copy("depthstatus","homeCapacityDetail");copy("remainingcapacity","homeRemainingBag");copy("remainingcapacity","homeRemainingBagDetail");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
+ copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("capacity","homeCapacity");copy("depthstatus","homeCapacityDetail");copy("remainingcapacity","homeRemainingBag");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
  const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
 }
 const STORAGE_KEY="johnMarketLab:markets:v1";
