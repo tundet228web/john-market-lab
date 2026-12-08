@@ -176,7 +176,7 @@ function draw(){
  cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
  const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom)),c=state.candles.slice(-visible);ctx.clearRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for candle data…",20,30);return;}
- let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
+ let lo=Math.min(...c.map(v=>v.l),state.targetPrice||Infinity,selectedPrediction?.price||Infinity),hi=Math.max(...c.map(v=>v.h),state.targetPrice||-Infinity,selectedPrediction?.price||-Infinity);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
  const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
  ctx.font="11px system-ui";ctx.strokeStyle="#24334a";ctx.fillStyle="#8da0bb";
  for(let k=0;k<5;k++){const yy=24+k*(h-48)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.fillText(fmt(hi-k*(hi-lo)/4),w-52,yy-4);}
