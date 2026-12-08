@@ -147,16 +147,42 @@ function timeframeMs(){return TIMEFRAME_MS[$("interval").value]||900000;}
 function candleCloseTime(c){if($("interval").value==="1M"){const d=new Date(c.t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);}return c.t+timeframeMs();}
 function closedCandles(){const now=Date.now();return state.candles.filter(c=>candleCloseTime(c)<=now);}
 function zoneLevels(){const c=closedCandles().slice(-40);if(c.length<5)return null;const lows=c.map(x=>x.l),highs=c.map(x=>x.h);return {d:Math.min(...lows.slice(0,-2)),s:Math.max(...highs.slice(0,-2))};}
+function studyPriceRegions(direction,z){
+ if(!z||!direction)return null;
+ const candles=closedCandles().slice(-40);if(candles.length<14)return null;
+ const tr=[];
+ for(let i=1;i<candles.length;i++){
+  const c=candles[i],prev=candles[i-1];
+  tr.push(Math.max(c.h-c.l,Math.abs(c.h-prev.c),Math.abs(c.l-prev.c)));
+ }
+ const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,tr.length);
+ if(!Number.isFinite(atr)||atr<=0)return null;
+ const lows=candles.slice(0,-2).map(c=>c.l).sort((a,b)=>a-b);
+ const highs=candles.slice(0,-2).map(c=>c.h).sort((a,b)=>a-b);
+ if(lows.length<8||highs.length<8)return null;
+ const demandLow=lows[0],demandHigh=lows[Math.max(1,Math.floor(lows.length*.25)-1)];
+ const supplyLow=highs[Math.min(highs.length-1,Math.floor(highs.length*.75))],supplyHigh=highs[highs.length-1];
+ const range=(lo,hi)=>({low:Math.min(lo,hi),high:Math.max(lo,hi)});
+ const demand=range(demandLow,demandHigh),supply=range(supplyLow,supplyHigh);
+ return direction===1
+  ?{entry:range(demand.low,demand.high),target:range(supply.low,supply.high),invalidation:range(demand.low-atr*.25,demand.low),basis:"Recent lower-quartile candle lows and upper-quartile candle highs; invalidation buffer is one quarter of recent 14-period average true range."}
+  :{entry:range(supply.low,supply.high),target:range(demand.low,demand.high),invalidation:range(supply.high,supply.high+atr*.25),basis:"Recent upper-quartile candle highs and lower-quartile candle lows; invalidation buffer is one quarter of recent 14-period average true range."};
+}
+function regionText(r){
+ if(!r)return "Not assigned — mixed conditions or insufficient completed-candle history.";
+ return fmt(r.low)+" – "+fmt(r.high)+" (study region only)";
+}
 function makeMarketPrediction(){
  const z=zoneLevels(),a=assessMarketDirection();
  if(!z||!a.ready||!state.price)return null;
  const direction=a.direction,zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
  const price=direction===1?z.s:direction===-1?z.d:null;
+ const regions=studyPriceRegions(direction,z);
  const bag=state.capacity>0?(state.bag/state.capacity*100).toFixed(1)+"% occupied":"Capacity unavailable";
  const johnDirection=state.journey?state.journey.direction:0;
  const alignment=!johnDirection?"John has no active locked journey.":johnDirection===direction&&direction!==0?"Market reading and John’s locked destination agree.":direction===0?"John’s journey is locked, but current market evidence is mixed.":"DIVERGENCE: John’s locked destination differs from the current market evidence; do not treat the two as the same movement.";
  const thesis=direction===0?"Signals are mixed; the model does not select a market direction.":("The shared market model currently favours "+(direction===1?"upward movement toward the estimated supply zone":"downward movement toward the estimated demand zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
- return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,bag,score:a.score,why:a.factors.join("; ")+". "+alignment,thesis,alignment,johnDirection,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
+ return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,regions,bag,score:a.score,why:a.factors.join("; ")+". "+alignment,thesis,alignment,johnDirection,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
 }
 function savePredictionHistory(){
  try{localStorage.setItem(STORAGE_KEY+":predictions:v1",JSON.stringify(predictionHistory.slice(-200)));}catch(e){console.warn("Could not save prediction history",e);}
@@ -196,11 +222,12 @@ function predictionField(host,label,value){
  box.append(title,detail);host.appendChild(box);
 }
 function predictionFieldValues(p){
+ const r=p&&p.regions;
  return [
-  ["Entry","Not issued — this is an educational market reading, not a trade instruction."],
-  ["Take profit","Not issued — the destination zone is a study reference, not an order target."],
-  ["Stop loss","Not issued — no protective order is specified in this educational scenario."],
-  ["Reason",p?(p.why+" "+p.thesis+" "+(p.alignment||"")):"Waiting for enough completed market data."]
+  ["Entry (observation region)",r?regionText(r.entry):"Not assigned — mixed conditions or insufficient data. Study reference only, not an order."],
+  ["Take profit (destination study region)",r?regionText(r.target):"Not assigned — no clear destination region. Study reference only, not an order target."],
+  ["Stop loss (structure invalidation reference)",r?regionText(r.invalidation):"Not assigned — no reliable structure reference. This is not a protective order."],
+  ["Reason",p?(p.why+" "+p.thesis+" "+(p.alignment||"")+(r?" Region method: "+r.basis:"")):"Waiting for enough completed market data."]
  ];
 }
 function renderPrediction(p){
