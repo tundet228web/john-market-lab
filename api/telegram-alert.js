@@ -52,7 +52,7 @@ export default async function handler(req, res) {
       "",
       "Automatic market-model status notification."
     ].join("\n");
-  } else {else {
+  } else {
     const capacity = Number(body.capacity);
     const occupancy = Number(body.occupancy);
     if (!symbol || !Number.isFinite(capacity) || capacity <= 0 ||
