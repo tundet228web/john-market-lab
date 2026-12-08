@@ -52,6 +52,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
 .app-sidebar{position:fixed;z-index:1000;left:0;top:0;bottom:0;width:238px;padding:20px 14px;background:linear-gradient(180deg,#101d31,#091321);border-right:1px solid #2a405e;display:flex;flex-direction:column;gap:12px;box-shadow:10px 0 32px #0003}
 .sidebar-brand{font-weight:800;font-size:16px;padding:8px 10px 18px;border-bottom:1px solid #2a405e}
 .sidebar-caption{font-size:10px;letter-spacing:1.2px;color:#8da0bb;padding:8px 10px 2px}
+.data-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.data-source-card{display:flex;flex-direction:column;gap:7px;padding:15px;border:1px solid #2a405e;border-radius:13px;background:#0b1728;min-width:0}.data-source-card strong{font-size:14px}.data-source-card b{font-size:13px;color:#f2c66d}.data-source-card b.online{color:#31d6a0}.data-source-card b.offline{color:#ff7188}.data-source-card b.partial,.data-source-card b.stale{color:#f5cb78}.data-source-card span,.data-source-card small{color:#9aabc3;line-height:1.45;overflow-wrap:anywhere}@media(max-width:560px){.data-source-grid{grid-template-columns:1fr}}
 .app-sidebar button{width:100%;text-align:left;display:flex;align-items:center;gap:10px;background:transparent;border-color:transparent;color:#bdcce0}
 .app-sidebar button.active{background:#1b3552;border-color:#42648a;color:#fff}
 .sidebar-spacer{flex:1}
@@ -96,11 +97,11 @@ main#dashboardPage{margin-left:238px}
 @media(min-width:851px){.app-sidebar{transform:none!important}}
 </style></head>
 <body>
-<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John’s Market Lab</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><div class="sidebar-spacer"></div><div class="sidebar-note">Live market study · D / S zones · IZ invalidation · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
+<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John’s Market Lab</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Live market study · D / S zones · IZ invalidation · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>Automatic market-reading simulation · live Binance public data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
 <main id="dashboardPage">
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
- <select id="interval"><option>1s</option><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button><button id="zoomout" type="button">− Zoom</button><button id="zoomin" type="button">+ Zoom</button><button id="zoomreset" type="button">Reset view</button><button id="chartfull" type="button">Expand chart</button></div>
+ <select id="interval"><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select><button id="refresh">Reconnect</button><button id="zoomout" type="button">− Zoom</button><button id="zoomin" type="button">+ Zoom</button><button id="zoomreset" type="button">Reset view</button><button id="chartfull" type="button">Expand chart</button></div>
  <div class="muted">Latest traded price</div><div class="price" id="price">—</div><div class="muted" id="change">Loading candles…</div>
  <div class="chartwrap"><canvas id="chart"></canvas></div>
  <div class="legend"><span><b style="color:#ff647c">IZ</b> · Invalidation zone</span><span><b style="color:#24d69a">D</b> · Buy / demand order block</span><span><b style="color:#f2c66d">S</b> · Sell / supply order block</span><span><i class="swatch" style="background:#24d69a"></i>Bull candle</span><span><i class="swatch" style="background:#ff647c"></i>Bear candle</span></div>
@@ -180,6 +181,21 @@ main#dashboardPage{margin-left:238px}
   <div id="predictionPageHistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet.</div>
  </section>
 </div>
+<div id="dataSourcesPage" style="display:none;max-width:1180px;margin:22px auto;padding:0 16px 30px">
+ <section class="panel">
+  <h2>Market data source monitor</h2><p class="muted">Live connection and freshness checks for the public feeds used by this study. Green means data was received recently; it does not mean every market order is visible.</p>
+  <div class="data-source-grid">
+   <article class="data-source-card"><strong>Binance candles</strong><b id="feed-candles-status">Waiting</b><span id="feed-candles-detail">Historical snapshot and selected-timeframe kline stream</span><small id="feed-candles-time">No successful update yet</small></article>
+   <article class="data-source-card"><strong>Binance executed trades</strong><b id="feed-trades-status">Waiting</b><span id="feed-trades-detail">Aggregate trade stream</span><small id="feed-trades-time">No successful update yet</small></article>
+   <article class="data-source-card"><strong>Binance visible order book</strong><b id="feed-depth-status">Waiting</b><span id="feed-depth-detail">Depth snapshot and live depth stream</span><small id="feed-depth-time">No successful update yet</small></article>
+   <article class="data-source-card"><strong>Bybit spot</strong><b id="feed-bybit-status">Waiting</b><span id="feed-bybit-detail">Ticker and visible order-book snapshot</span><small id="feed-bybit-time">No successful update yet</small></article>
+   <article class="data-source-card"><strong>OKX spot</strong><b id="feed-okx-status">Waiting</b><span id="feed-okx-detail">Ticker and visible order-book snapshot</span><small id="feed-okx-time">No successful update yet</small></article>
+   <article class="data-source-card"><strong>DEX Screener</strong><b id="feed-dex-status">Waiting</b><span id="feed-dex-detail">Sample matching pools and 24-hour swap counts</span><small id="feed-dex-time">No successful update yet</small></article>
+  </div>
+  <div class="decision"><strong>Coverage limits</strong><p class="muted">CEX depth is only the visible snapshot returned by each venue. DEXScreener is a sample of matching pools and 24-hour activity, not a live view of all on-chain orders. Missing or stale feeds reduce the information available; they do not prove that no activity exists.</p></div>
+  <div class="toolbar"><button id="refreshSources" type="button">Refresh data sources</button><span class="muted" id="sourceMonitorUpdated">Monitor has not refreshed yet.</span></div>
+ </section>
+</div>
 <div id="chartPage" aria-label="Expanded chart page">
  <div class="chart-page-head">
   <div><div class="chart-page-title">Market chart</div><div class="muted" id="chartPageMarket">Loading market…</div></div>
@@ -194,6 +210,9 @@ main#dashboardPage{margin-left:238px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+const feedHealth={};
+function markFeed(key,status,detail){const item=feedHealth[key]||(feedHealth[key]={lastSuccessAt:0});item.status=status;item.detail=detail||item.detail||"";item.checkedAt=Date.now();if(status==="online"||status==="partial")item.lastSuccessAt=Date.now();renderDataSources();}
+function renderDataSources(){for(const key of ["candles","trades","depth","bybit","okx","dex"]){const item=feedHealth[key]||{status:"waiting",detail:"Waiting for first response",lastSuccessAt:0};const age=item.lastSuccessAt?Date.now()-item.lastSuccessAt:Infinity;let status=item.status;if(item.lastSuccessAt&&age>(["bybit","okx","dex"].includes(key)?180000:45000))status="stale";const el=$("feed-"+key+"-status"),detail=$("feed-"+key+"-detail"),time=$("feed-"+key+"-time");if(el){el.textContent=status==="online"?"Online":status==="partial"?"Partial":status==="offline"?"Unavailable":status==="stale"?"Stale":"Waiting";el.className=status;}if(detail)detail.textContent=item.detail||"No status detail";if(time)time.textContent=item.lastSuccessAt?"Last successful update: "+new Date(item.lastSuccessAt).toLocaleTimeString():"No successful update yet";}const updated=$("sourceMonitorUpdated");if(updated)updated.textContent="Monitor checked: "+new Date().toLocaleTimeString();}
 const STORAGE_KEY="johnMarketLab:markets:v1";
 let chartZoom=1;
 let chartPan=0; // number of candles shifted back from the latest candle
@@ -217,7 +236,7 @@ const venueState={bybit:null,okx:null,dex:null,bybitBook:null,okxBook:null};
 const pairMap={BTC:"BTC-USDT",ETH:"ETH-USDT",SOL:"SOL-USDT",BNB:"BNB-USDT",XRP:"XRP-USDT",ADA:"ADA-USDT"};
 function setStatus(ok,msg){$("dot").className="dot"+(ok?" on":"");$("connection").textContent=msg;}
 function log(msg){const d=document.createElement("div");const t=document.createElement("time");t.textContent=new Date().toLocaleTimeString()+" ";d.append(t,document.createTextNode(msg));$("log").prepend(d);while($("log").children.length>35)$("log").lastChild.remove();}
-const TIMEFRAME_MS={"1s":1000,"1m":60000,"3m":180000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"6h":21600000,"8h":28800000,"12h":43200000,"1d":86400000,"3d":259200000,"1w":604800000,"1M":2592000000};
+const TIMEFRAME_MS={"1m":60000,"3m":180000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"6h":21600000,"8h":28800000,"12h":43200000,"1d":86400000,"3d":259200000,"1w":604800000,"1M":2592000000};
 function timeframeMs(){return TIMEFRAME_MS[$("interval").value]||900000;}
 function candleCloseTime(c){if($("interval").value==="1M"){const d=new Date(c.t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);}return c.t+timeframeMs();}
 function closedCandles(){const now=Date.now();return state.candles.filter(c=>candleCloseTime(c)<=now);}
@@ -406,13 +425,16 @@ function loadPredictionHistory(){
  try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY+":predictions:v1")||"[]");predictionHistory=Array.isArray(saved)?saved.filter(p=>p&&Number.isFinite(Number(p.time))).slice(-200):[];if(predictionHistory.length){lastPredictionAt=Number(predictionHistory.at(-1).time)||0;selectedPrediction=predictionHistory.at(-1);}}catch(e){predictionHistory=[];}
 }
 function showPage(page){
- const predictions=page==="predictions";
- $("dashboardPage").style.display=predictions?"none":"grid";
+ const predictions=page==="predictions",sources=page==="sources";
+ $("dashboardPage").style.display=predictions||sources?"none":"grid";
  $("predictionPage").style.display=predictions?"block":"none";
- $("dashboardTab").classList.toggle("active",!predictions);
+ $("dataSourcesPage").style.display=sources?"block":"none";
+ $("dashboardTab").classList.toggle("active",!predictions&&!sources);
  $("predictionsTab").classList.toggle("active",predictions);
+ $("dataSourcesTab").classList.toggle("active",sources);
  document.body.classList.remove("sidebar-open");
  if(predictions)renderPrediction(selectedPrediction||predictionHistory.at(-1));
+ if(sources)renderDataSources();
 }
 function renderPredictionPageHistory(){
  const host=$("predictionPageHistory");if(!host)return;
@@ -553,7 +575,7 @@ function draw(){
  ctx.font="11px system-ui";ctx.strokeStyle="#24334a";ctx.fillStyle="#8da0bb";
  for(let k=0;k<5;k++){const yy=24+k*(h-48)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.fillText(fmt(hi-k*(hi-lo)/4),w-52,yy-4);}
  const p=selectedPrediction;
- if(p&&p.price){const py=y(p.price);ctx.strokeStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.setLineDash([4,5]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(w-55,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.fillText("SELECTED 10M SCENARIO · "+p.zone,8,Math.max(14,py-10));ctx.lineWidth=1;}
+ if(p&&p.price){const py=y(p.price);ctx.strokeStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.setLineDash([4,5]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(w-55,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.fillText("SAVED SCENARIO · "+p.zone,8,Math.max(14,py-10));ctx.lineWidth=1;}
  const drawBlock=(zone,label,color,fill)=>{if(!zone)return;const top=y(zone.high),bottom=y(zone.low),yt=Math.min(top,bottom),height=Math.max(3,Math.abs(bottom-top));ctx.fillStyle=fill;ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle=color;ctx.setLineDash([4,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle=color;ctx.font="bold 13px system-ui";ctx.fillText(label,8,Math.max(15,yt-5));ctx.font="11px system-ui";};drawBlock(demandOrderBlockLevels,"D","#24d69a","rgba(36,214,154,.12)");drawBlock(supplyOrderBlockLevels,"S","#f2c66d","rgba(242,198,109,.12)");if(chartScenarioLevels&&Number.isFinite(chartScenarioLevels.invalidation)){const recent=closedCandles().slice(-14);const atr=recent.length>1?recent.slice(1).reduce((sum,v,i)=>sum+Math.max(v.h-v.l,Math.abs(v.h-recent[i].c),Math.abs(v.l-recent[i].c)),0)/(recent.length-1):0;const halfWidth=Math.max(atr*.15,state.price*.0005);const upper=chartScenarioLevels.invalidation+halfWidth,lower=chartScenarioLevels.invalidation-halfWidth,top=y(upper),bottom=y(lower),yt=Math.min(top,bottom),height=Math.max(4,Math.abs(bottom-top));ctx.fillStyle="rgba(255,100,124,.18)";ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle="#ff647c";ctx.setLineDash([3,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle="#ff647c";ctx.font="bold 13px system-ui";ctx.fillText("IZ",8,Math.max(15,yt-5));ctx.font="11px system-ui";}const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle="#69a7ff";ctx.beginPath();ctx.moveTo(0,y(z.d));ctx.lineTo(w,y(z.d));ctx.stroke();ctx.fillStyle="#69a7ff";ctx.fillText("D",8,Math.max(14,y(z.d)-7));ctx.strokeStyle="#f2c66d";ctx.beginPath();ctx.moveTo(0,y(z.s));ctx.lineTo(w,y(z.s));ctx.stroke();ctx.fillStyle="#f2c66d";ctx.fillText("S",8,Math.max(14,y(z.s)-7));ctx.setLineDash([]);}if(chartScenarioLevels){const refs=[["OBS",chartScenarioLevels.observation,"#69a7ff"],["DST",chartScenarioLevels.objective,"#24d69a"]];refs.forEach(([label,value,color])=>{if(!Number.isFinite(value))return;const yy=y(value);ctx.strokeStyle=color;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w-55,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label+" · "+fmt(value),8,Math.max(13,yy-7));});}
  c.forEach((v,i)=>{const xx=x(i),up=v.c>=v.o,col=up?"#24d69a":"#ff647c";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();const top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top));});
  if(state.targetPrice&&state.journey){const ty=y(state.targetPrice);ctx.strokeStyle="#f2c66d";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-55,ty);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#f2c66d";ctx.fillText("JOHN → "+(state.journey.direction===1?"SELLERS":"BUYERS"),8,Math.max(13,ty-7));ctx.beginPath();ctx.moveTo(w-70,ty);ctx.lineTo(w-58,ty-6);ctx.lineTo(w-58,ty+6);ctx.closePath();ctx.fill();}
@@ -809,20 +831,21 @@ function updateInactiveTimeframeBags(trade){
 function connectBackground(sym){
  if(state.backgroundWs&&state.backgroundWs.readyState<=1)return;
  const ws=new WebSocket("wss://data-stream.binance.vision/stream?streams="+sym+"@aggTrade/"+sym+"@depth20@1000");state.backgroundWs=ws;
- ws.onopen=()=>setStatus(true,"Background order collector connected");
+ ws.onopen=()=>{setStatus(true,"Background order collector connected");markFeed("trades","online","Binance aggregate-trade WebSocket connected; waiting for trade events.");markFeed("depth","online","Binance depth20 WebSocket connected; waiting for book updates.");};
  ws.onmessage=e=>{try{const m=JSON.parse(e.data),stream=m.stream||"",v=m.data||m;
- if(stream.includes("@aggTrade")){const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
+ if(stream.includes("@aggTrade")){markFeed("trades","online","Binance aggregate trades updating live.");const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
  updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);updateChartPageInfo();}
- else if(stream.includes("@depth20"))state.book={bids:v.bids||[],asks:v.asks||[]};
+ else if(stream.includes("@depth20")){state.book={bids:v.bids||[],asks:v.asks||[]};markFeed("depth","online","Binance visible depth20 book updating live.");}
  }catch(err){console.error("Background stream error",err);}};
- ws.onerror=()=>setStatus(false,"Background collector connection error");
- ws.onclose=()=>{if(state.backgroundWs===ws)state.backgroundWs=null;setStatus(false,"Background collector reconnecting");clearTimeout(state.backgroundReconnectTimer);state.backgroundReconnectTimer=setTimeout(()=>connectBackground(sym),2500);};
+ ws.onerror=()=>{setStatus(false,"Background collector connection error");markFeed("trades","offline","Binance aggregate-trade WebSocket error.");markFeed("depth","offline","Binance depth20 WebSocket error.");};
+ ws.onclose=()=>{if(state.backgroundWs===ws)state.backgroundWs=null;markFeed("trades","stale","Binance aggregate-trade stream disconnected; reconnecting.");markFeed("depth","stale","Binance depth stream disconnected; reconnecting.");setStatus(false,"Background collector reconnecting");clearTimeout(state.backgroundReconnectTimer);state.backgroundReconnectTimer=setTimeout(()=>connectBackground(sym),2500);};
 }
 function stopBackground(){clearTimeout(state.backgroundReconnectTimer);if(state.backgroundWs){const ws=state.backgroundWs;state.backgroundWs=null;try{ws.close();}catch(e){}}}
 function connect(sym,interval){
  const ws=new WebSocket("wss://data-stream.binance.vision/ws/"+sym+"@kline_"+interval);state.ws.push(ws);
- ws.onmessage=e=>{try{const v=JSON.parse(e.data),k=v.k,bar={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,quoteVolume:+k.q||0,takerBuyQuoteVolume:+k.Q||0},last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>1000)state.candles.shift();$("change").textContent="Chart timeframe "+interval+" · "+new Date(bar.t).toLocaleTimeString();updateChartPageInfo();draw();}catch(err){console.error("Candle stream error",err);}};
- ws.onerror=()=>log("Chart candle stream error for "+interval);
+ ws.onopen=()=>markFeed("candles","online","Binance selected-timeframe kline WebSocket connected.");
+ ws.onmessage=e=>{try{markFeed("candles","online","Binance selected-timeframe candles updating live.");const v=JSON.parse(e.data),k=v.k,bar={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,quoteVolume:+k.q||0,takerBuyQuoteVolume:+k.Q||0},last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>1000)state.candles.shift();$("change").textContent="Chart timeframe "+interval+" · "+new Date(bar.t).toLocaleTimeString();updateChartPageInfo();draw();}catch(err){console.error("Candle stream error",err);}};
+ ws.onerror=()=>{markFeed("candles","offline","Binance kline WebSocket error for "+interval+".");log("Chart candle stream error for "+interval);};
  ws.onclose=()=>{if($("symbol").value.toLowerCase()===sym&&$("interval").value===interval)state.reconnectTimer=setTimeout(()=>connect(sym,interval),4000);};
 }
 async function loadCexSnapshots(){
@@ -834,6 +857,9 @@ async function loadCexSnapshots(){
  venueState.bybit=out[0].status==="fulfilled"&&out[0].value.retCode===0?out[0].value.result.list?.[0]:null;
  venueState.okx=out[1].status==="fulfilled"&&out[1].value.code==="0"?out[1].value.data?.[0]:null;
  state.globalSnapshotsReady=true;
+ const bybitOk=!!venueState.bybit&&!!venueState.bybitBook,okxOk=!!venueState.okx&&!!venueState.okxBook;
+ markFeed("bybit",bybitOk?"online":venueState.bybit||venueState.bybitBook?"partial":"offline","Bybit ticker "+(venueState.bybit?"available":"unavailable")+" · order book "+(venueState.bybitBook?"available":"unavailable")+".");
+ markFeed("okx",okxOk?"online":venueState.okx||venueState.okxBook?"partial":"offline","OKX ticker "+(venueState.okx?"available":"unavailable")+" · order book "+(venueState.okxBook?"available":"unavailable")+".");
  const count=1+(venueState.bybit?1:0)+(venueState.okx?1:0);
  $("cexvenues").textContent=count+" / 3";
  $("cexstatus").textContent="Binance live · Bybit "+(venueState.bybit?"available":"unavailable")+" · OKX "+(venueState.okx?"available":"unavailable");
@@ -847,11 +873,12 @@ async function loadDexSnapshot(){
    sells=pairs.reduce((s,p)=>s+(Number(p.txns?.h24?.sells)||0),0),
    swaps=buys+sells,buyShare=swaps?buys/swaps:.5;
   venueState.dex={pairs,liquidity,swaps,buys,sells,buyShare};
+  markFeed("dex","online",pairs.length+" matching pools returned · "+swaps+" reported swaps in the last 24 hours · sample only.");
   $("dexpools").textContent=pairs.length;$("dexliq").textContent=fmtUSD(liquidity);$("dexswaps").textContent=swaps.toLocaleString();
   $("dexbuyshare").textContent=swaps?(buyShare*100).toFixed(1)+"%":"—";
   $("dexflowdetail").textContent=swaps?buys.toLocaleString()+" buys · "+sells.toLocaleString()+" sells":"No 24h swap-count data";
   $("dexstatus").textContent=pairs.length?"Top matching returned pools · multiple chains · sample only":"No matching pools returned";
- }catch(e){venueState.dex=null;$("dexpools").textContent="—";$("dexliq").textContent="—";$("dexswaps").textContent="—";$("dexbuyshare").textContent="—";$("dexflowdetail").textContent="DEX feed unavailable";$("dexstatus").textContent="Feed unavailable · "+e.message;}
+ }catch(e){venueState.dex=null;markFeed("dex","offline","DEX Screener request failed: "+e.message);$("dexpools").textContent="—";$("dexliq").textContent="—";$("dexswaps").textContent="—";$("dexbuyshare").textContent="—";$("dexflowdetail").textContent="DEX feed unavailable";$("dexstatus").textContent="Feed unavailable · "+e.message;}
 }
 async function loadGlobalSnapshots(){await Promise.allSettled([loadCexSnapshots(),loadDexSnapshot()]);}
 async function load(){
@@ -860,7 +887,7 @@ async function load(){
  if(!sameMarket){chartPan=0;state.marketKey=marketKey;restoreMarketState(marketKey);}
  setStatus(false,"Loading "+sym.toUpperCase()+"…");
  try{const res=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+sym.toUpperCase()+"&interval="+interval+"&limit=1000");if(!res.ok)throw Error("Candle request failed: "+res.status);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw Error("No candle data returned");
-  state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],quoteVolume:+k[7]||0,takerBuyQuoteVolume:+k[10]||0}));state.price=state.candles.at(-1).c;
+  state.candles=rows.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],quoteVolume:+k[7]||0,takerBuyQuoteVolume:+k[10]||0}));markFeed("candles","online","Historical snapshot loaded: "+rows.length+" candles for "+interval+".");state.price=state.candles.at(-1).c;
   try{const bookRes=await fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20");if(!bookRes.ok)throw Error("Depth snapshot HTTP "+bookRes.status);const bookData=await bookRes.json();state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · waiting for live updates";}catch(depthErr){$("depthstatus").textContent="Depth snapshot unavailable · retrying live feed";log("Initial depth snapshot failed: "+depthErr.message);}$("price").textContent=fmt(state.price);$("change").textContent="Loaded "+rows.length+" candles · "+interval;updateChartPageInfo();setStatus(true,"Chart loaded · background collector active");draw();connect(sym,interval);connectBackground(sym);evaluate();loadGlobalSnapshots();generatePrediction(true);const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
  }catch(e){setStatus(false,"Connection issue — "+e.message);log("Could not load candles: "+e.message);}
 }
@@ -937,5 +964,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
