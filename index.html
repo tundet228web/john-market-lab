@@ -527,7 +527,7 @@ function adaptiveCapacity(direction,f){
  lastCapacityCalibration={historicalCapacity:history.value,historySamples:history.samples,strongSamples:history.strongSamples||0,weakSamples:history.weakSamples||0,windowSize:history.windowSize,depthCapacity,capacity,method:history.method};
  return capacity;
 }
-async async function sendJourneyTelegramAlert(type,j){
+async function sendJourneyTelegramAlert(type,j){
  if(type!=="journey_start"||!j||j.startAlertSent||j.startAlertPending)return;
  j.startAlertPending=true;saveState();
  try{
