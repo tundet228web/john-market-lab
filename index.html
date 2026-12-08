@@ -27,7 +27,7 @@ h2{font-size:15px;margin:0 0 12px}.decision{padding:12px;border-radius:10px;back
 .log{max-height:235px;overflow:auto;font-size:12px;line-height:1.5}.log div{padding:7px 0;border-bottom:1px solid #1d2a3e}.log time{color:var(--muted);margin-right:6px}
 .footer{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.55}.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 @media(max-width:850px){main{grid-template-columns:1fr}.chartwrap{height:440px}.footer{grid-column:auto}}
-#predictionhistory .prediction-card{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#0b1423}#predictionhistory .prediction-card h3{font-size:14px;margin:0 0 8px}#predictionhistory .prediction-card p{margin:7px 0;color:var(--muted);line-height:1.5;white-space:normal}#predictionhistory .prediction-meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#predictionhistory .prediction-meta span{font-size:11px;padding:4px 7px;border-radius:6px;background:#21334b;color:#d7e6ff}#predictionhistory button{margin-top:7px}
+#predictionhistory .prediction-card{padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#0b1423}#predictionhistory .prediction-card h3{font-size:14px;margin:0 0 8px}#predictionhistory .prediction-card p{margin:7px 0;color:var(--muted);line-height:1.5;white-space:normal}#predictionhistory .prediction-meta{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#predictionhistory .prediction-meta span{font-size:11px;padding:4px 7px;border-radius:6px;background:#21334b;color:#d7e6ff}#predictionhistory button{margin-top:7px}.danger-button{border-color:#8c3e50;background:#3b1c2a;color:#ffdce3}.prediction-card .card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.prediction-card .card-actions button{margin-top:0}
 
 :root{color-scheme:dark;--bg:#070b14;--panel:#101a2b;--line:#263852;--muted:#9aabc3;--text:#f3f7ff;--green:#31d6a0;--red:#ff7188;--blue:#75b2ff;--gold:#f5cb78}
 body{background:radial-gradient(ellipse at 12% 0%,#142641 0,transparent 38%),linear-gradient(145deg,#070b14,#0b1321 60%,#0b1725);font-size:14px;line-height:1.5}
@@ -129,7 +129,7 @@ h2{font-size:16px;letter-spacing:.1px;margin:4px 0 12px}.decision{padding:14px;b
    <p class="muted" id="predictionPageStatus">Choose a timeframe. A reading is generated from completed candles and the available market data.</p>
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px">
-   <h2 style="margin:0">Saved scenario readings</h2><span class="pill" id="predictionPageCount">0 saved readings</span>
+   <h2 style="margin:0">Saved scenario readings</h2><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill" id="predictionPageCount">0 saved readings</span><button id="deleteAllPredictions" type="button" class="danger-button">Delete all</button></div>
   </div>
   <div id="predictionPageHistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet.</div>
  </section>
@@ -301,14 +301,31 @@ async function readTopDownTimeframes(){
 async function makeMarketPrediction(topDown=latestTopDownAnalysis){
  const z=zoneLevels(),a=assessMarketDirection();
  if(!z||!a.ready||!state.price)return null;
- const topDirection=topDown&&topDown.ready?topDown.direction:0;const direction=topDown&&topDown.ready?(topDirection!==0&&a.direction===topDirection?topDirection:0):a.direction,zone=direction===1?"SELLERS MARKET":direction===-1?"BUYERS MARKET":"NO CLEAR DESTINATION";
- const price=direction===1?z.s:direction===-1?z.d:null;
- const regions=studyPriceRegions(direction,z);
- const bag=state.capacity>0?(state.bag/state.capacity*100).toFixed(1)+"% occupied":"Capacity unavailable";
+ const topDirection=topDown&&topDown.ready?topDown.direction:0;const direction=topDown&&topDown.ready?(topDirection!==0&&a.direction===topDirection?topDirection:0):a.direction;
  const johnDirection=state.journey?state.journey.direction:0;
+ const destinationDirection=direction||johnDirection||(Math.abs(state.price-z.s)<=Math.abs(state.price-z.d)?1:-1);
+ const destinationName=destinationDirection===1?"SELLERS MARKET":"BUYERS MARKET";
+ const zone=direction===0?"CANDIDATE DESTINATION · "+destinationName:destinationName;
+ const price=destinationDirection===1?z.s:z.d;
+ const regions=studyPriceRegions(destinationDirection,z);
+ const bag=state.capacity>0?(state.bag/state.capacity*100).toFixed(1)+"% occupied":"Capacity unavailable";
  const alignment=!johnDirection?"John has no active locked journey.":johnDirection===direction&&direction!==0?"Market reading and John’s locked destination agree.":direction===0?"John’s journey is locked, but current market evidence is mixed.":"DIVERGENCE: John’s locked destination differs from the current market evidence; do not treat the two as the same movement.";
- const multiFrame=topDown&&topDown.ready?"Top-down evidence: "+topDown.summary+". Weighted higher-to-lower timeframe score "+topDown.weighted+".":"Top-down timeframe feeds are incomplete; the selected timeframe alone is not enough to claim multi-timeframe agreement.";const thesis=direction===0?"Signals are mixed or timeframes disagree; the model does not select a market direction.":("The multi-timeframe model currently favours "+(direction===1?"upward movement toward the estimated supply zone":"downward movement toward the estimated demand zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
+ const multiFrame=topDown&&topDown.ready?"Top-down evidence: "+topDown.summary+". Weighted higher-to-lower timeframe score "+topDown.weighted+".":"Top-down timeframe feeds are incomplete; the selected timeframe alone is not enough to claim multi-timeframe agreement.";const thesis=direction===0?"Signals are mixed or timeframes disagree, so no directional bias is assigned. A candidate destination is shown from John’s active journey when available, otherwise from the nearest calculated D/S zone. It is a reference area, not a claim that price must travel there.":("The multi-timeframe model currently favours "+(direction===1?"upward movement toward the estimated S zone":"downward movement toward the estimated D zone")+". This reading can change as new candles, trades and order-book snapshots arrive.");
  return {id:Date.now(),time:Date.now(),symbol:$("symbol").value,interval:$("interval").value,direction,zone,price,regions,bag,score:a.score,why:a.factors.join("; ")+". "+alignment+" "+multiFrame,thesis,alignment,johnDirection,topDown:topDown||null,reversalStatus:state.nextBag?(state.nextBag.status||"OBSERVING"):"No next bag yet",nextBag:state.nextBag?{capacity:state.nextBag.capacity,occupancy:state.nextBag.occupancy,direction:state.nextBag.direction}:null,bagPhase:state.journey?(state.bag>=state.capacity*.999?"Full":state.journey.target+" journey"):"No active journey"};
+}
+function deletePrediction(id){
+ predictionHistory=predictionHistory.filter(p=>p.id!==id);
+ if(selectedPrediction&&selectedPrediction.id===id)selectedPrediction=predictionHistory.at(-1)||null;
+ lastPredictionAt=predictionHistory.length?Number(predictionHistory.at(-1).time)||0:0;
+ savePredictionHistory();renderPrediction(selectedPrediction);
+}
+function deleteAllPredictions(){
+ if(!predictionHistory.length)return;
+ if(!confirm("Delete all saved scenario readings? This cannot be undone."))return;
+ predictionHistory=[];selectedPrediction=null;lastPredictionAt=0;
+ try{localStorage.removeItem(STORAGE_KEY+":predictions:v1");}catch(e){}
+ renderPrediction(null);
+ const status=$("predictionPageStatus");if(status)status.textContent="All saved readings deleted. Generate a new educational reading when market data is ready.";
 }
 function savePredictionHistory(){
  try{localStorage.setItem(STORAGE_KEY+":predictions:v1",JSON.stringify(predictionHistory.slice(-200)));}catch(e){console.warn("Could not save prediction history",e);}
@@ -337,8 +354,10 @@ function renderPredictionPageHistory(){
   const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
   const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
   const fields=document.createElement("div");fields.className="prediction-fields";predictionFieldValues(item).forEach(([label,value])=>predictionField(fields,label,value));card.appendChild(fields);
-  const select=document.createElement("button");select.type="button";select.textContent="View this reading on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});};card.appendChild(select);
-  host.appendChild(card);
+  const actions=document.createElement("div");actions.className="card-actions";
+  const select=document.createElement("button");select.type="button";select.textContent="View on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});};actions.appendChild(select);
+  const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Delete";remove.onclick=()=>deletePrediction(item.id);actions.appendChild(remove);
+  card.appendChild(actions);host.appendChild(card);
  });
 }
 function predictionField(host,label,value){
@@ -350,9 +369,9 @@ function predictionField(host,label,value){
 function predictionFieldValues(p){
  const r=p&&p.regions;
  return [
-  ["Entry (observation region)",r?regionText(r.entry):"Not assigned — mixed conditions or insufficient data. Study reference only, not an order."],
-  ["Take profit (destination study region)",r?regionText(r.target):"Not assigned — no clear destination region. Study reference only, not an order target."],
-  ["Stop loss (structure invalidation reference)",r?regionText(r.invalidation):"Not assigned — no reliable structure reference. This is not a protective order."],
+  ["Observation region",r?regionText(r.entry):"Not available — insufficient completed-candle history."],
+  ["Candidate destination region",r?regionText(r.target):"Not available — insufficient completed-candle history."],
+  ["IZ · Invalidation reference",r?regionText(r.invalidation):"Not available — insufficient structure history."],
   ["Reason",p?(p.why+" "+p.thesis+" "+(p.alignment||"")+(r?" Region method: "+r.basis:"")):"Waiting for enough completed market data."]
  ];
 }
@@ -378,8 +397,10 @@ function renderPrediction(p){
   card.appendChild(meta);
   const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
   const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
-  const select=document.createElement("button");select.type="button";select.textContent="Read this prediction / show on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);if(item.price){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};card.appendChild(select);
-  $("predictionhistory").appendChild(card);
+  const actions=document.createElement("div");actions.className="card-actions";
+  const select=document.createElement("button");select.type="button";select.textContent="Show on chart";select.onclick=()=>{selectedPrediction=item;renderPrediction(item);if(item.price){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};actions.appendChild(select);
+  const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Delete";remove.onclick=()=>deletePrediction(item.id);actions.appendChild(remove);
+  card.appendChild(actions);$("predictionhistory").appendChild(card);
  });
 }
 let predictionTelegramPending=false;
@@ -459,7 +480,7 @@ function draw(){
  for(let k=0;k<5;k++){const yy=24+k*(h-48)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.fillText(fmt(hi-k*(hi-lo)/4),w-52,yy-4);}
  const p=selectedPrediction;
  if(p&&p.price){const py=y(p.price);ctx.strokeStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.setLineDash([4,5]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(w-55,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.fillText("SELECTED 10M SCENARIO · "+p.zone,8,Math.max(14,py-10));ctx.lineWidth=1;}
- const drawBlock=(zone,label,color,fill)=>{if(!zone)return;const top=y(zone.high),bottom=y(zone.low),yt=Math.min(top,bottom),height=Math.max(3,Math.abs(bottom-top));ctx.fillStyle=fill;ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle=color;ctx.setLineDash([4,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle=color;ctx.font="bold 13px system-ui";ctx.fillText(label,8,Math.max(15,yt-5));ctx.font="11px system-ui";};drawBlock(demandOrderBlockLevels,"D · BUY ORDER BLOCK","#24d69a","rgba(36,214,154,.15)");drawBlock(supplyOrderBlockLevels,"S · SELL ORDER BLOCK","#f2c66d","rgba(242,198,109,.15)");if(chartScenarioLevels&&Number.isFinite(chartScenarioLevels.invalidation)){const recent=closedCandles().slice(-14);const atr=recent.length>1?recent.slice(1).reduce((sum,v,i)=>sum+Math.max(v.h-v.l,Math.abs(v.h-recent[i].c),Math.abs(v.l-recent[i].c)),0)/(recent.length-1):0;const halfWidth=Math.max(atr*.15,state.price*.0005);const upper=chartScenarioLevels.invalidation+halfWidth,lower=chartScenarioLevels.invalidation-halfWidth,top=y(upper),bottom=y(lower),yt=Math.min(top,bottom),height=Math.max(4,Math.abs(bottom-top));ctx.fillStyle="rgba(255,100,124,.18)";ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle="#ff647c";ctx.setLineDash([3,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle="#ff647c";ctx.font="bold 13px system-ui";ctx.fillText("IZ · INVALIDATION ZONE",8,Math.max(15,yt-5));ctx.font="11px system-ui";}const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle="#69a7ff";ctx.beginPath();ctx.moveTo(0,y(z.d));ctx.lineTo(w,y(z.d));ctx.stroke();ctx.fillStyle="#69a7ff";ctx.fillText("BUYERS’ DEMAND ZONE",8,Math.max(14,y(z.d)-7));ctx.strokeStyle="#f2c66d";ctx.beginPath();ctx.moveTo(0,y(z.s));ctx.lineTo(w,y(z.s));ctx.stroke();ctx.fillStyle="#f2c66d";ctx.fillText("SELLERS’ SUPPLY ZONE",8,Math.max(14,y(z.s)-7));ctx.setLineDash([]);}if(chartScenarioLevels){const refs=[["OBSERVATION",chartScenarioLevels.observation,"#69a7ff"],["SCENARIO OBJECTIVE",chartScenarioLevels.objective,"#24d69a"],["INVALIDATION REFERENCE",chartScenarioLevels.invalidation,"#ff647c"]];refs.forEach(([label,value,color])=>{if(!Number.isFinite(value))return;const yy=y(value);ctx.strokeStyle=color;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w-55,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label+" · "+fmt(value),8,Math.max(13,yy-7));});}
+ const drawBlock=(zone,label,color,fill)=>{if(!zone)return;const top=y(zone.high),bottom=y(zone.low),yt=Math.min(top,bottom),height=Math.max(3,Math.abs(bottom-top));ctx.fillStyle=fill;ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle=color;ctx.setLineDash([4,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle=color;ctx.font="bold 13px system-ui";ctx.fillText(label,8,Math.max(15,yt-5));ctx.font="11px system-ui";};drawBlock(demandOrderBlockLevels,"D","#24d69a","rgba(36,214,154,.12)");drawBlock(supplyOrderBlockLevels,"S","#f2c66d","rgba(242,198,109,.12)");if(chartScenarioLevels&&Number.isFinite(chartScenarioLevels.invalidation)){const recent=closedCandles().slice(-14);const atr=recent.length>1?recent.slice(1).reduce((sum,v,i)=>sum+Math.max(v.h-v.l,Math.abs(v.h-recent[i].c),Math.abs(v.l-recent[i].c)),0)/(recent.length-1):0;const halfWidth=Math.max(atr*.15,state.price*.0005);const upper=chartScenarioLevels.invalidation+halfWidth,lower=chartScenarioLevels.invalidation-halfWidth,top=y(upper),bottom=y(lower),yt=Math.min(top,bottom),height=Math.max(4,Math.abs(bottom-top));ctx.fillStyle="rgba(255,100,124,.18)";ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle="#ff647c";ctx.setLineDash([3,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle="#ff647c";ctx.font="bold 13px system-ui";ctx.fillText("IZ",8,Math.max(15,yt-5));ctx.font="11px system-ui";}const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle="#69a7ff";ctx.beginPath();ctx.moveTo(0,y(z.d));ctx.lineTo(w,y(z.d));ctx.stroke();ctx.fillStyle="#69a7ff";ctx.fillText("D",8,Math.max(14,y(z.d)-7));ctx.strokeStyle="#f2c66d";ctx.beginPath();ctx.moveTo(0,y(z.s));ctx.lineTo(w,y(z.s));ctx.stroke();ctx.fillStyle="#f2c66d";ctx.fillText("S",8,Math.max(14,y(z.s)-7));ctx.setLineDash([]);}if(chartScenarioLevels){const refs=[["OBS",chartScenarioLevels.observation,"#69a7ff"],["DST",chartScenarioLevels.objective,"#24d69a"]];refs.forEach(([label,value,color])=>{if(!Number.isFinite(value))return;const yy=y(value);ctx.strokeStyle=color;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w-55,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label+" · "+fmt(value),8,Math.max(13,yy-7));});}
  c.forEach((v,i)=>{const xx=x(i),up=v.c>=v.o,col=up?"#24d69a":"#ff647c";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();const top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top));});
  if(state.targetPrice&&state.journey){const ty=y(state.targetPrice);ctx.strokeStyle="#f2c66d";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-55,ty);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#f2c66d";ctx.fillText("JOHN → "+(state.journey.direction===1?"SELLERS":"BUYERS"),8,Math.max(13,ty-7));ctx.beginPath();ctx.moveTo(w-70,ty);ctx.lineTo(w-58,ty-6);ctx.lineTo(w-58,ty+6);ctx.closePath();ctx.fill();}
  if(state.price){ctx.strokeStyle="#fff";ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(state.price));ctx.lineTo(w-55,y(state.price));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#fff";ctx.fillText(fmt(state.price),w-52,y(state.price)-5);}
@@ -816,5 +837,6 @@ $("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDista
 
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
-restoreState();loadPredictionHistory();$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
+restoreState();loadPredictionHistory();
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,1500);setInterval(()=>generatePrediction(false),30000);setInterval(loadGlobalSnapshots,60000);window.addEventListener("beforeunload",saveState);setInterval(saveState,2000);
 </script></body></html>
