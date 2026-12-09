@@ -730,14 +730,12 @@ function startJourney(direction,z,lockedCapacity,seedBag=null){
  const target=direction===1?z.s:z.d;
  const fallback=state.price*(direction===1?1.005:0.995);
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
- const locked=Math.max(0,lockedCapacity||0);
- const seededRaw=seedBag?Math.max(0,Number(seedBag.raw)||Number(seedBag.occupancy)||0):0;
+ const locked=Math.max(0,Number(lockedCapacity)||0);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
- state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false};
- // When the separately collected next bag is promoted, carry its full contents
- // into the new journey instead of silently resetting the bag to zero.
- state.rawBag=seedBag?seededRaw:0;state.bag=locked>0?clamp(state.rawBag,0,locked):0;state.journeyHandled=state.rawBag;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=locked;state.capacityLocked=state.capacity>0;
- log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey."+(seedBag?" The fully collected next bag was carried into the new journey.":""));
+ state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false,promotedFromNextBag:!!seedBag};
+ // The collected next bag fixes capacity; its contents are not treated as already distributed.
+ state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=locked;state.capacityLocked=state.capacity>0;
+ log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey. New bag capacity is locked at "+fmtUSD(locked)+"; occupancy starts at 0% and remaining starts at 100%.");
  sendJourneyTelegramAlert("journey_start",state.journey);
 }
 function journeyProgress(){
@@ -899,7 +897,10 @@ function evaluate(){
   for(const t of state.trades){
    if(t.t>=nb.startedAt&&!state.nextBagTradeIds.has(t.id)){
     const qualifies=(nb.direction===1&&t.buy)||(nb.direction===-1&&!t.buy);
-    if(qualifies){nb.raw+=t.p*t.q;}nb.occupancy=nb.capacity>0?Math.min(nb.raw,nb.capacity):0;
+    const zone=nb.collectionZone;
+    const inside=zone&&Number.isFinite(Number(zone.low))&&Number.isFinite(Number(zone.high))&&t.p>=Number(zone.low)&&t.p<=Number(zone.high);
+    if(qualifies&&inside){nb.raw=Math.min(Number(nb.capacity)||Infinity,(Number(nb.raw)||0)+t.p*t.q);}
+    nb.occupancy=nb.capacity>0?Math.min(nb.raw,nb.capacity):0;
     state.nextBagTradeIds.add(t.id);
    }
   }
@@ -913,21 +914,20 @@ function evaluate(){
  const closed=closedCandles(),lastClosed=closed.at(-1);
  const reached=!!lastClosed&&(j.direction===1?lastClosed.c>=j.targetPrice:lastClosed.c<=j.targetPrice);
  state.bag=clamp(state.rawBag,0,state.capacity);
- const capacityProgress=state.capacity>0?clamp(state.bag/state.capacity,0,1):0;
- const bagFull=state.capacity>0&&state.bag>=state.capacity*.999;
- if(bagFull&&!j.capacityReachedAt){j.capacityReachedAt=Date.now();log("100% bag occupancy recorded. John remains in the current journey until destination and delivery rules are satisfied.");}
- const distributionProgress=state.capacity>0?clamp(state.deliveryNotional/state.capacity,0,1):0;
- // John cannot complete a journey until the bag is full, the destination
- // is reached, and recorded opposing-side delivery activity matches capacity.
- const distributionComplete=state.capacity>0&&state.deliveryNotional>=state.capacity*.999;
- const full=state.capacity>0&&reached&&bagFull&&distributionComplete;
+ const capacityProgress=state.capacity>0?clamp(state.deliveryNotional/state.capacity,0,1):0;
+ const bagFull=state.capacity>0&&state.deliveryNotional>=state.capacity*.999;
+ if(bagFull&&!j.capacityReachedAt){j.capacityReachedAt=Date.now();log("100% of the fixed bag capacity has been processed. Remaining inventory is 0%.");}
+ const distributionProgress=capacityProgress;
+ const distributionComplete=bagFull;
+ // New-journey occupancy is processed/distributed value, not newly collected raw flow.
+ const full=state.capacity>0&&reached&&bagFull;
  if(bagFull)sendJourneyTelegramAlert("capacity",j);
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
  let reason="Locked capacity is calibrated from this timeframe’s historical directional-volume replay and visible CEX depth. Current occupancy increases from qualifying live executed trades only; price distance does not artificially throttle it. Destination confirmation still requires a fully closed candle on the selected timeframe.";
  let mode="TRAVELLING · COLLECTING";
  const last=lastClosed,blockTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice),blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
  if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
- else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="Previous journey completed — observing for a reversal and collecting the next bag";reason="The previous bag is fully distributed and the destination was reached. This is journey completion, not proof of reversal. The next bag is collected separately from newly observed opposing-side trades.";mode="JOURNEY COMPLETE · NEXT BAG";if(!j.completed||!state.nextBag){j.completed=true;const nextDirection=-j.direction,nextCapacity=adaptiveCapacity(nextDirection,flow());state.nextBag={direction:nextDirection,capacity:Math.max(0,nextCapacity),occupancy:0,raw:0,startedAt:Date.now(),status:"OBSERVING",createdAt:Date.now()};state.nextBagTradeIds=new Set();log("Previous journey completed. A separate next bag is now observing newly collected opposing-side orders.");}}
+ else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="Previous journey completed — collecting the next bag inside its designated zone";reason="The fixed bag capacity has been fully processed and the destination was reached. John now observes a separate opposing-side bag inside its recorded collection zone.";mode="JOURNEY COMPLETE · NEXT BAG";if(!j.completed||!state.nextBag){j.completed=true;const nextDirection=-j.direction,regions=studyPriceRegions(nextDirection,z),nextCapacity=adaptiveCapacity(nextDirection,flow());const collectionZone=regions?.entry||null;state.nextBag={direction:nextDirection,capacity:Math.max(0,nextCapacity),occupancy:0,raw:0,startedAt:Date.now(),collectionZone,status:collectionZone?"COLLECTING IN ZONE":"WAITING FOR COLLECTION ZONE",createdAt:Date.now()};state.nextBagTradeIds=new Set();log("Previous journey completed. Next bag collection is restricted to "+(collectionZone?fmt(collectionZone.low)+"–"+fmt(collectionZone.high):"a not-yet-established zone")+".");}}
  else if(blockTouched&&!bagFull){action=blockBroken?"Destination crossed with unfinished inventory — monitoring possible sweep / inducement":"Destination tested with unfinished inventory — monitoring possible sweep / inducement";reason="Price reached the locked destination while the bag remained below full capacity. The journey is not complete and the bag is not reset. The model continues monitoring unfinished inventory; no reversal or bag reset is permitted.";mode=blockBroken?"DESTINATION CROSSED · INVENTORY INCOMPLETE":"DESTINATION TEST · INVENTORY INCOMPLETE";}
  else if(blockTouched&&bagFull&&!distributionComplete){action="Destination reached, but the full bag has not been completely distributed";reason="The bag is full, but recorded opposing-side delivery activity is still below 100% of locked capacity. John must preserve the current journey and wait; destination contact alone cannot complete it.";mode="DESTINATION · DISTRIBUTION INCOMPLETE";}
  else if(reached&&!bagFull){action="Destination reached, but the bag is not full";reason="The current bag still has remaining capacity. No new journey or reversal is permitted.";mode="DESTINATION · INVENTORY INCOMPLETE";}
@@ -958,19 +958,22 @@ function evaluate(){
  $("post100detail").textContent=!bagFull?"The current bag is still collecting. This review will activate at 100% occupancy.":!reached?"Bag is full. Preserve the current bag and journey while waiting for a completed candle to confirm the destination.":!distributionComplete?"Bag is full and destination is reached. Keep the journey open until modelled delivery reaches 100% of locked capacity.":"All existing completion conditions are satisfied. Reversal remains a separate check; the next bag must be collected independently and higher-timeframe agreement is still required.";
  $("reversalreason").textContent=reversalReason;
  $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
- $("nextbagorigin").textContent=nb?(nb.direction===1?"New buyers’ orders · after prior completion":"New sellers’ orders · after prior completion"):"Waiting for previous journey completion";
+ $("nextbagorigin").textContent=nb?(nb.direction===1?"New buyers’ orders · collection zone "+(nb.collectionZone?fmt(nb.collectionZone.low)+"–"+fmt(nb.collectionZone.high):"not established"):"New sellers’ orders · collection zone "+(nb.collectionZone?fmt(nb.collectionZone.low)+"–"+fmt(nb.collectionZone.high):"not established")):"Waiting for previous journey completion";
  $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"Awaiting depth";
- $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · new bag is separate":"Fresh opposing-side capacity unavailable";
+ $("nextbagremaining").textContent=nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" left to collect · "+(nb.collectionZone?"only trades inside the zone count":"waiting for a valid zone"):"Fresh opposing-side capacity unavailable";
  $("nextbagbar").style.width=nb&&nb.capacity>0?Math.min(100,nb.occupancy/nb.capacity*100)+"%":"0%";
- if(nb&&nb.capacity>0&&nb.occupancy>=nb.capacity*.999&&reversalConfirmed){
-  if(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction){const nd=nb.direction,nc=nb.capacity,completedNextBag={...nb};state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc,completedNextBag);log("Next journey started: new bag is 100% collected and higher-to-lower timeframe evidence agrees.");}
-  else $("nextbagremaining").textContent="100% collected · waiting for higher-timeframe agreement";
+ if(nb&&nb.capacity>0&&nb.occupancy>=nb.capacity*.999){
+  const nd=nb.direction,nc=Number(nb.raw)||Number(nb.occupancy)||0,completedNextBag={...nb,capacity:nc,occupancy:nc,raw:nc};
+  state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc,completedNextBag);
+  log("Next bag reached 100% inside its collection zone. John reversed immediately; the full collected amount is now the new fixed capacity, with 0% occupancy and 100% remaining.");
+  saveState();evaluate();return;
  }
- $("bag").textContent=fmt(state.bag);$("capacity").textContent=fmtUSD(state.capacity);$("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
+ state.bag=clamp(state.deliveryNotional,0,state.capacity);
+
  $("capacitylabel").textContent="Journey capacity (locked)";
  const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
- $("bagbar").style.width=(state.capacity?Math.min(100,state.bag/state.capacity*100):0)+"%";
- $("bagorigin").textContent="Bag source: "+(j.direction===1?"BUYERS’ BAG · collected from buy-side trades":"SELLERS’ BAG · collected from sell-side trades");$("bagdetail").textContent=state.capacity?(state.bag/state.capacity*100).toFixed(1)+"% occupied · live qualifying collection "+fmtUSD(state.rawBag)+" · historical replay calibrates capacity":"Waiting for visible depth";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
+ $("bagbar").style.width=(state.capacity?Math.min(100,state.deliveryNotional/state.capacity*100):0)+"%";
+ $("bagorigin").textContent="Fixed bag capacity · "+(j.direction===1?"demand-to-supply":"supply-to-demand")+" journey";$("bagdetail").textContent=state.capacity?(state.deliveryNotional/state.capacity*100).toFixed(1)+"% processed / occupied · "+(Math.max(0,state.capacity-state.deliveryNotional)/state.capacity*100).toFixed(1)+"% remaining":"Waiting for visible depth";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
  $("destinationdetail").textContent="Heading towards the estimated "+(j.direction===1?"supply":"demand")+" zone at "+fmt(j.targetPrice);
  const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
@@ -1067,13 +1070,21 @@ function updateInactiveTimeframeBags(trade){
     }
     d.lastProcessedPrice=trade.p;
    }
-   // Once a previous journey is complete, the next bag is a separate ledger.
-   // It collects only new opposing-side trades observed after its own start time.
+   // Next-bag collection is zone-bound. Advance the trade cursor regardless,
+   // so out-of-zone trades can never be replayed later as eligible collection.
    const nb=d.nextBag;
    if(nb&&trade.t>=Number(nb.startedAt)){
     const qualifies=(nb.direction===1&&trade.buy)||(nb.direction===-1&&!trade.buy);
-    if(qualifies)nb.raw=(Number(nb.raw)||0)+notional;
+    const zone=nb.collectionZone;
+    const inside=zone&&trade.p>=Number(zone.low)&&trade.p<=Number(zone.high);
+    if(qualifies&&inside)nb.raw=Math.min(Number(nb.capacity)||Infinity,(Number(nb.raw)||0)+notional);
     nb.occupancy=Number(nb.capacity)>0?clamp(Number(nb.raw)||0,0,Number(nb.capacity)):0;
+    if(nb.capacity>0&&nb.occupancy>=nb.capacity*.999){
+     const nc=Number(nb.raw)||Number(nb.occupancy),nd=nb.direction;
+     d.journey={id:"bg-"+trade.id,startPrice:trade.p,startedAt:trade.t,direction:nd,targetPrice:nd===1?Number(d.targetPrice)||trade.p:Number(d.targetPrice)||trade.p,completed:false,promotedFromNextBag:true};
+     d.capacity=nc;d.rawBag=0;d.bag=0;d.journeyHandled=0;d.deliveryNotional=0;d.returnNotional=0;d.lastProcessedPrice=trade.p;
+     d.bias=nd;d.target=nd===1?"supply":"demand";d.nextBag=null;
+    }
    }
    updateStoredPost100State(d,key.split("|")[1]);
    if(Number.isFinite(tradeId))d.lastBackgroundTradeId=tradeId;
