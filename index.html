@@ -1348,7 +1348,9 @@ function backgroundLiveJourneySnapshot(tf){
  // worker's saved raw amount contains completed candles only, so add this
  // forming candle estimate for display without writing it back to storage.
  let nextBagLive=0;
- const collectionActive=!!(nb&&fresh&&(!j||j.completed||(Number(j.capacity)>0&&Number(j.occupancy)>=Number(j.capacity)*.999))&&Date.now()>=Number(nb.startedAt||0));
+ // Collect the carry bag in parallel with the current bag on every timeframe.
+ // Only its own collection-zone overlap controls eligibility.
+ const collectionActive=!!(nb&&fresh&&Date.now()>=Number(nb.startedAt||0));
  const zone=nb?.collectionZone;
  if(collectionActive&&zone){
   const q=Math.max(0,Number(live.quoteVolume)||0),b=clamp(Number(live.takerBuyQuoteVolume)||0,0,q);
