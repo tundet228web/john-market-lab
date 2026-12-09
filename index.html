@@ -1055,7 +1055,8 @@ function evaluate(){
   // Unconfirmed collection stays provisional; stale saved capacity must never display as 100% full.
   if(!nb.reversalConfirmed){const collected=Math.max(0,Number(nb.raw??nb.occupancy)||0),reserve=Math.max(0,Number(nb.remainingEstimate)||0,(Number(nb.capacity)||0)*0.1,collected*0.1);nb.raw=collected;nb.occupancy=collected;nb.capacity=Math.max(Number(nb.capacity)||0,collected+reserve);nb.remainingEstimate=Math.max(reserve,nb.capacity-collected);nb.remaining=Math.max(0,nb.capacity-collected);}
   const structureBreak=!!lastForReversal&&priorForReversal.length>=3&&(nb.direction===1?lastForReversal.c>Math.max(...priorForReversal.map(c=>c.h)):lastForReversal.c<Math.min(...priorForReversal.map(c=>c.l)));
-  reversalConfirmed=nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak&&Number(nb.raw)>0;
+  reversalConfirmed=!!nb.reversalConfirmed||(nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak&&Number(nb.raw)>0);
+  if(reversalConfirmed){nb.reversalConfirmed=true;nb.reversalConfirmedAt=nb.reversalConfirmedAt||Date.now();}
   reversalText=reversalConfirmed?"Confirmed on selected timeframe":"Not confirmed";
   reversalReason="New direction: "+(nb.direction===1?"buyers":"sellers")+". "+(nbAssessment.ready?"Current timeframe: "+(nbAssessment.direction===nb.direction?"supports the new direction":"does not yet support the new direction")+". ":"Waiting for indicator history. ")+(structureBreak?"A completed candle broke the recent opposing swing.":"No completed-candle structure break yet.")+" This is a timeframe-local observation; other timeframes may disagree.";
   const higherTimeframesAgree=!!(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction);
