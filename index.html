@@ -976,7 +976,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("reversalreason").textContent=nb?.isCurrentJourney?"The reversal is confirmed. John has started the new journey; occupancy now increases as modelled distribution is recorded against its fixed bag size.":nb?"The previous journey is complete. John is checking whether the market has truly changed direction using completed candles.":"A reversal cannot be assessed until a previous journey has completed.";
  const occLabel=$("nextbagoccupancy").parentElement.querySelector("span");
  const capLabel=$("nextbagcapacity").parentElement.querySelector("span");
- if(occLabel)occLabel.textContent=nb?.isCurrentJourney?"How much is in John's current bag":"What John is collecting and where he is heading";
+ if(occLabel)occLabel.textContent="How much is in John's current bag";
  if(capLabel)capLabel.textContent=nb?.isCurrentJourney?"Current bag capacity":"Next bag: total size";
  $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
   const destinationPrice=Number(nb?.isCurrentJourney?(nb.targetPrice||j.targetPrice):nb?.targetPrice)||0;
@@ -1186,7 +1186,7 @@ function evaluate(){
  $("reversalreason").textContent=reversalReason;
  const occLabel=$("nextbagoccupancy").parentElement.querySelector("span");
  const capLabel=$("nextbagcapacity").parentElement.querySelector("span");
- if(occLabel)occLabel.textContent=displayNb?.isCurrentJourney?"How much is in John's current bag":"Next bag collection / total capacity";
+ if(occLabel)occLabel.textContent="How much is in John's current bag";
  if(capLabel)capLabel.textContent=displayNb?.isCurrentJourney?"Current bag capacity":"Next bag: total size";
  $("nextbagoccupancy").textContent=displayNb?(displayNb.isCurrentJourney?fmtUSD(displayNb.occupancy)+" / "+fmtUSD(displayNb.capacity):fmtUSD(displayNb.occupancy)+" / "+(Number(displayNb.capacity)>0?fmtUSD(displayNb.capacity):"capacity pending")):"—";
  const capacityDestination=displayNb&&!displayNb.isCurrentJourney?estimateCapacityDestination(displayNb.direction,displayNb.capacity):null; $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"MAIN BAG · "+(displayNb.direction===1?"UPWARD":"DOWNWARD")+" JOURNEY · destination "+(capacityDestination?.price?fmt(capacityDestination.price):"recalculating from promoted bag capacity"):(displayNb.direction===1?"COLLECTING BUY ORDERS":"COLLECTING SELL ORDERS")+(displayNb.collectionZone?" in collection zone "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection zone not established")+" · NEXT COIN PRICE DESTINATION FROM FULL BAG CAPACITY: "+(capacityDestination?.price?fmt(capacityDestination.price)+(capacityDestination.projected?" (projected estimate)":" (visible depth matched)"):"waiting for sufficient live order-book depth")):"Waiting for John to finish the previous journey";
