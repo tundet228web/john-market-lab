@@ -252,6 +252,20 @@ let supplyOrderBlockLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
 const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,lastFinalizedBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,backgroundRecorder:null,backgroundJohn:null,backgroundTimeframeRows:{},backgroundRowsSymbol:null,backgroundStatesFetchedAt:0,backgroundStatesLoading:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+const backgroundBagAnimations=new Map();
+function smoothBackgroundBagValue(key,target){
+ const now=Date.now();let a=backgroundBagAnimations.get(key);
+ if(!a){a={from:target,to:target,start:now,duration:5000};backgroundBagAnimations.set(key,a);return target;}
+ const progress=clamp((now-a.start)/a.duration,0,1);
+ const current=a.from+(a.to-a.from)*(progress*progress*(3-2*progress));
+ if(Math.abs(target-a.to)>0.000001){
+  a={from:current,to:target,start:now,duration:5000};backgroundBagAnimations.set(key,a);
+ }
+ const p=clamp((now-a.start)/a.duration,0,1);
+ const value=a.from+(a.to-a.from)*(p*p*(3-2*p));
+ if(p>=1){a.from=a.to;a.start=now;a.duration=1;}
+ return value;
+}
 function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,lastFinalizedBag:state.lastFinalizedBag,inventoryTest:state.inventoryTest,capacityLocked:state.capacityLocked,historicalReplay:state.historicalReplay,backgroundRecorder:state.backgroundRecorder,backgroundJohn:state.backgroundJohn,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
 function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.lastFinalizedBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;state.backgroundRecorder=null;state.backgroundJohn=null;renderBackgroundRecorder();}
@@ -1220,11 +1234,13 @@ function renderAllTimeframePost100(){
   const bg=remote.backgroundJohn||{};
   const j=bg.journey||null,nb=bg.nextBag||null;
   const cap=Number(j?.capacity)||0,bag=Number(j?.bag)||0,delivery=Number(j?.deliveryNotional)||0;
+  const nextBagActual=nb?Math.max(0,Number(nb.raw??nb.occupancy)||0):0;
+  const nextBagShown=nb?smoothBackgroundBagValue(sym+"|"+tf,nextBagActual):0;
   const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+"% current journey"):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
   const dest=j?.destinationReached?"Reached":j?"Pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?Math.max(0,cap-bag):0;
-  const amountText=j&&cap>0?fmtUSD(bag)+" occupied / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(Number(nb.raw??nb.occupancy)||0)+" collected · capacity remains provisional and expands until reversal confirmation":"—";
+  const amountText=j&&cap>0?fmtUSD(bag)+" occupied / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+" collected / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
   const status=j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized"));
   const tr=document.createElement("tr");
   for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
@@ -1466,5 +1482,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,10000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,250);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
