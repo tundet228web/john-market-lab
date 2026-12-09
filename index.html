@@ -1358,8 +1358,9 @@ async function refreshBackgroundTimeframeStates(force=false){
   state.backgroundJohn=active.backgroundJohn||null;
   state.backgroundRecorder=active.backgroundRecorder||null;
   renderBackgroundRecorder();
-  // Re-render only after this symbol/timeframe's remote state is installed.
-  if(state.candles.length&&state.marketKey===sym.toLowerCase()+"|"+$("interval").value)evaluate();
+  // Re-render only after this symbol/timeframe's remote state is installed,
+  // so John's target marker appears as soon as this timeframe is restored.
+  if(state.candles.length&&state.marketKey===sym.toLowerCase()+"|"+$("interval").value){evaluate();draw();}
  }catch(error){state.backgroundRowsSymbol=sym;state.backgroundStatesFetchedAt=Date.now();console.warn("Background timeframe states unavailable:",error);}
  finally{state.backgroundStatesLoading=false;renderAllTimeframePost100();}
 }
