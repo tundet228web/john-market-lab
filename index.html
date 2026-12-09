@@ -1273,7 +1273,7 @@ function updateInactiveTimeframeBags(trade){
      d.journeyHandled=(Number(d.journeyHandled)||0)+notional;
      d.bag=clamp(Number(d.deliveryNotional)||0,0,Number(d.capacity));
     }else if(movedToward){
-     const room=Math.max(0,(Number(d.capacity)||0)-(Number(d.deliveryNotional)||0));const accepted=Math.min(notional,room);d.deliveryNotional=(Number(d.deliveryNotional)||0)+accepted;const excess=Math.max(0,notional-accepted);if(excess>0)d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+excess;
+     const cap=Math.max(0,Number(d.capacity)||0),storedDelivery=Math.max(0,Number(d.deliveryNotional)||0),currentDelivery=Math.min(cap,storedDelivery),priorExcess=Math.max(0,storedDelivery-cap);d.deliveryNotional=currentDelivery;if(priorExcess>0)d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+priorExcess;const room=Math.max(0,cap-currentDelivery);const accepted=Math.min(notional,room);d.deliveryNotional=currentDelivery+accepted;const excess=Math.max(0,notional-accepted);if(excess>0)d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+excess;
     }else{
      d.returnNotional=(Number(d.returnNotional)||0)+notional;
     }
