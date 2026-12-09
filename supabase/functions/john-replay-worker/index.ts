@@ -127,7 +127,7 @@ function seedJourneyFromSwing(candles) {
     startPrice:swing[0].open,targetPrice:direction===1?Math.max(...candles.slice(-40).map(c=>c.high)):Math.min(...candles.slice(-40).map(c=>c.low)),
     startedAt:Date.parse(swing[0].openTime),swingStartTime:swing[0].openTime,
     strongZone:zone,strongZoneStartIndex:start,swingAccumulated:startingOccupancy,
-    additionalSwingCapacity,capacityReachedAt:null,completed:false,
+    additionalSwingCapacity:additionalCapacity,capacityReachedAt:null,completed:false,
     destinationReached:false,reversalConfirmed:false,
     status:"ACTIVE SWING · SEEDED FROM STRONG ZONE",
     source:"background_candle_proxy",occupancy:startingOccupancy,
