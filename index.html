@@ -11,7 +11,7 @@ h1{font-size:20px;margin:0}small,.muted{color:var(--muted)}.status{display:flex;
 main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}select,button{background:#17243a;border:1px solid #344761;color:var(--text);padding:9px 11px;border-radius:8px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--blue)}
-.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:680px;position:relative}
+.price{font-size:25px;font-weight:750;margin:6px 0}.chartwrap{height:680px;position:relative;overflow:hidden;overscroll-behavior:contain;touch-action:pan-y}
 #chartPage{display:none;position:fixed;inset:0;z-index:9999;background:#080d18;color:var(--text);padding:12px;overflow:auto}
 #chartPage.active{display:block}
 .chart-page-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
@@ -785,18 +785,59 @@ function chartJohnJourney(){
 }
 function draw(){
  const cv=$("chart"),ctx=cv.getContext("2d"),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
- cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const w=r.width,h=r.height,visible=Math.max(20,Math.floor(120/chartZoom));chartPan=clamp(chartPan,0,Math.max(0,state.candles.length-visible));const end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);ctx.clearRect(0,0,w,h);
- if(!c.length){ctx.fillStyle="#8da0bb";ctx.fillText("Waiting for Bybit candle data…",20,30);return;}
- const john=chartJohnJourney(),target=john?.targetPrice||0;
- let lo=Math.min(...c.map(v=>v.l),target||Infinity),hi=Math.max(...c.map(v=>v.h),target||-Infinity);const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
- const y=p=>h-24-(p-lo)/(hi-lo)*(h-42),x=i=>8+i*(w-55)/c.length,step=(w-55)/c.length;
- ctx.font="11px system-ui";ctx.strokeStyle="#24334a";ctx.fillStyle="#8da0bb";
- for(let k=0;k<5;k++){const yy=24+k*(h-48)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.fillText(fmt(hi-k*(hi-lo)/4),w-52,yy-4);}
- c.forEach((v,i)=>{const xx=x(i),up=v.c>=v.o,col=up?"#24d69a":"#ff647c";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();const top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top));});
- // Keep the chart deliberately clean: candles, John's correctly scaled target line,
- // and the John marker only. No zones, trendlines, indicators or other drawings.
- if(john&&target>0){const ty=y(target),side=john.direction===1?"SELLERS":"BUYERS";ctx.strokeStyle="#f2c66d";ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-58,ty);ctx.stroke();ctx.fillStyle="#f2c66d";ctx.font="bold 12px system-ui";ctx.fillText("JOHN",w-54,Math.max(14,Math.min(h-8,ty-8)));ctx.font="11px system-ui";ctx.fillText("TARGET · "+side,8,Math.max(14,ty-8));ctx.fillText(fmt(target),8,Math.min(h-5,ty+14));}
+ const w=Math.max(1,r.width),h=Math.max(1,r.height);
+ cv.width=Math.max(1,Math.round(w*dpr));cv.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);
+ const axisW=78,left=10,right=w-axisW,top=20,bottom=h-30,plotW=Math.max(20,right-left),plotH=Math.max(20,bottom-top);
+ const visible=Math.max(20,Math.floor(120/chartZoom));
+ chartPan=clamp(chartPan,0,Math.max(0,state.candles.length-visible));
+ const end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);
+ ctx.clearRect(0,0,w,h);ctx.fillStyle="#080d18";ctx.fillRect(0,0,w,h);
+ if(!c.length){ctx.fillStyle="#8da0bb";ctx.font="12px system-ui";ctx.fillText("Waiting for Bybit candle data…",18,32);return;}
+ const john=chartJohnJourney(),target=Number(john?.targetPrice)||0,live=Number(state.price)||Number(c.at(-1).c)||0;
+ let lo=Math.min(...c.map(v=>Number(v.l)),target>0?target:Infinity,live>0?live:Infinity);
+ let hi=Math.max(...c.map(v=>Number(v.h)),target>0?target:-Infinity,live>0?live:-Infinity);
+ if(!Number.isFinite(lo)||!Number.isFinite(hi)){lo=0;hi=1;}
+ const span=Math.max(hi-lo,Math.abs(hi)*0.0005,0.000001),pad=span*.09;lo=Math.max(0,lo-pad);hi+=pad;
+ const y=p=>bottom-(p-lo)/(hi-lo)*plotH;
+ const x=i=>left+(i+.5)*plotW/c.length,step=plotW/c.length;
+ ctx.font="11px system-ui";ctx.textBaseline="middle";ctx.strokeStyle="#1b2a40";ctx.lineWidth=1;
+ for(let k=0;k<=5;k++){
+  const yy=top+k*plotH/5,price=hi-k*(hi-lo)/5;
+  ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
+  ctx.fillStyle="#9aabc2";ctx.textAlign="left";ctx.fillText(fmt(price),right+8,yy);
+ }
+ // Candles are kept inside a dedicated plotting area, leaving a clean price scale on the right.
+ c.forEach((v,i)=>{
+  const xx=x(i),up=Number(v.c)>=Number(v.o),col=up?"#24d69a":"#ff647c";
+  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(xx,y(v.h));ctx.lineTo(xx,y(v.l));ctx.stroke();
+  const bodyTop=y(Math.max(v.o,v.c)),bodyBottom=y(Math.min(v.o,v.c));
+  const bodyW=Math.max(2,Math.min(step*.66,14));
+  ctx.fillRect(xx-bodyW/2,bodyTop,bodyW,Math.max(1,bodyBottom-bodyTop));
+ });
+ // Live price follows the latest traded price, not just the last completed candle.
+ if(live>0){
+  const py=y(live);ctx.save();ctx.strokeStyle="#58b8ff";ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+  ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.restore();
+  const label=fmt(live);ctx.font="bold 11px system-ui";const labelW=Math.min(axisW-6,Math.max(58,ctx.measureText(label).width+12));
+  ctx.fillStyle="#176ba6";ctx.fillRect(right+3,Math.max(top,Math.min(bottom-17,py-9)),labelW,18);
+  ctx.fillStyle="#fff";ctx.textAlign="center";ctx.fillText(label,right+3+labelW/2,Math.max(top+9,Math.min(bottom-8,py)));
+ }
+ // John's destination remains a separate, clearly identified line.
+ if(john&&target>0){
+  const ty=y(target),side=john.direction===1?"SELLERS":"BUYERS";
+  ctx.save();ctx.strokeStyle="#f2c66d";ctx.lineWidth=2;ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(left,ty);ctx.lineTo(right,ty);ctx.stroke();ctx.restore();
+  ctx.fillStyle="#f2c66d";ctx.font="bold 11px system-ui";ctx.textAlign="left";
+  ctx.fillText("JOHN · "+side,left+5,Math.max(top+10,Math.min(bottom-10,ty-11)));
+  const label=fmt(target);ctx.font="bold 10px system-ui";ctx.textAlign="center";
+  ctx.fillText(label,right+axisW/2,Math.max(top+10,Math.min(bottom-10,ty+11)));
+ }
+ // Time labels make the horizontal position of the visible candles easier to read.
+ const first=c[0],last=c.at(-1),dateLabel=v=>{const d=new Date(Number(v.t??v.time??v.openTime??0));return Number.isNaN(d.getTime())?"":d.toLocaleString([],{"month":"short","day":"numeric","hour":"2-digit","minute":"2-digit"});};
+ ctx.fillStyle="#91a2b9";ctx.font="10px system-ui";ctx.textAlign="left";ctx.textBaseline="alphabetic";
+ ctx.fillText(dateLabel(first),left,bottom+20);ctx.textAlign="right";ctx.fillText(dateLabel(last),right,bottom+20);
+ ctx.strokeStyle="#34445c";ctx.beginPath();ctx.moveTo(right+1,top);ctx.lineTo(right+1,bottom);ctx.stroke();
 }
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
 function rsi(values,period=14){if(values.length<=period)return null;let gains=0,losses=0;for(let i=values.length-period;i<values.length;i++){const delta=values[i]-values[i-1];if(delta>0)gains+=delta;else losses-=delta;}if(losses===0)return 100;const rs=(gains/period)/(losses/period);return 100-(100/(1+rs));}
@@ -1759,7 +1800,7 @@ $("chartPageBack").onclick=closeChartPage;
 $("chartPageZoomIn").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
 $("chartPageZoomOut").onclick=()=>{chartZoom=Math.max(.5,chartZoom/1.25);draw();};
 $("chartPageZoomReset").onclick=()=>{chartZoom=1;chartPan=0;draw();};
-$("chart").addEventListener("wheel",e=>{e.preventDefault();chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);draw();},{passive:false});
+$("chart").addEventListener("wheel",e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){chartPan=clamp(chartPan+e.deltaX/Math.max(1,$("chart").clientWidth/Math.max(20,Math.floor(120/chartZoom))),0,Math.max(0,state.candles.length-Math.max(20,Math.floor(120/chartZoom))));}else{chartZoom=clamp(chartZoom*(e.deltaY<0?1.15:1/1.15),.5,4);}e.preventDefault();draw();},{passive:false});
 let pinchStartDistance=0,pinchStartZoom=chartZoom;
 function touchDistance(touches){const dx=touches[0].clientX-touches[1].clientX,dy=touches[0].clientY-touches[1].clientY;return Math.hypot(dx,dy);}
 // One-finger horizontal drag pans through candle history; vertical movement remains page scrolling.
@@ -1775,7 +1816,7 @@ $("chart").addEventListener("pointermove",e=>{
  if(!chartDrag.moved&&Math.abs(e.clientX-chartDrag.x)>5&&Math.abs(e.clientX-chartDrag.x)>Math.abs(dy)){chartDrag.moved=true;}
  if(chartDrag.moved){
   const rect=$("chart").getBoundingClientRect(),visible=Math.max(20,Math.floor(120/chartZoom)),perCandle=rect.width/visible;
-  chartPan=clamp(chartPan-dx/Math.max(1,perCandle),0,Math.max(0,state.candles.length-visible));
+  chartPan=clamp(chartPan+dx/Math.max(1,perCandle),0,Math.max(0,state.candles.length-visible));
   chartDrag.lastX=e.clientX;draw();
  }
 });
