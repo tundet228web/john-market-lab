@@ -642,7 +642,7 @@ async function refreshForwardScenario(){
  if(status)status.textContent="Generating a fresh forward-only prediction from the latest market snapshot for "+symbol+" "+tf+"…";
  try{
   const response=await fetch("/api/john-prediction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,timeframe:tf})});
-  if(!response.ok){const issue=await response.json().catch(()=>({}));throw new Error(issue.error||"Server returned "+response.status);}
+  if(!response.ok){const issue=await response.json().catch(()=>({}));throw new Error([issue.error||"Server returned "+response.status,issue.detail].filter(Boolean).join(" — "));}
   const payload=await response.json();
   if(request!==forwardScenarioRequest)return;
   const row=payload.state||{},saved=row.state||{},bg=saved.backgroundJohn||{},scenario=bg.forwardScenario;
