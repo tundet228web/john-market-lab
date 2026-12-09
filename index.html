@@ -132,17 +132,27 @@ main#dashboardPage{margin-left:238px}
 </main>
 <div id="predictionPage" style="display:none;max-width:1100px;margin:18px auto;padding:0 16px 24px">
  <section class="panel" id="predictionpanel">
-  <h2>Market predictions — reading history</h2>
-  <p class="muted">Each card records the market conditions observed at that time. Select a reading to display its destination level on the chart. These are educational scenarios, not instructions to trade.</p>
+  <h2>Forward scenarios · built from completed history</h2>
+  <p class="muted">John uses completed candles to create a fresh, conditional projection for the next three candles. Past readings are kept separately for later accuracy checks. These are educational scenarios, not trading signals.</p>
   <div class="decision" style="margin-top:10px">
    <div class="toolbar"><label for="predictionInterval">Prediction timeframe</label>
     <select id="predictionInterval"><option>1m</option><option>3m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select>
-    <button id="generatePredictionNow" type="button">Generate reading now</button>
+    <button id="generatePredictionNow" type="button">Refresh forward scenario</button>
    </div>
-   <p class="muted" id="predictionPageStatus">Choose a timeframe. A reading is generated from completed candles and the available market data.</p>
+   <p class="muted" id="predictionPageStatus">Choose a symbol and timeframe. John will load the latest server-generated forward scenario for that timeframe.</p>
+  </div>
+  <div class="decision" style="margin-top:14px">
+   <h2 style="margin:0 0 10px">Current forward scenario</h2>
+   <div class="metrics">
+    <div class="metric"><span>Model assessment</span><b id="forwardPressure">Waiting for completed candles</b><small id="forwardAsOf">No current scenario loaded.</small></div>
+    <div class="metric"><span>Three-candle estimated range</span><b id="forwardRange">—</b><small id="forwardHorizon">Range is conditional, not a promise.</small></div>
+    <div class="metric"><span>Center estimate</span><b id="forwardCenter">—</b><small id="forwardValidUntil">—</small></div>
+    <div class="metric"><span>Recent context</span><b id="forwardContext">—</b><small id="forwardFlow">Buyer/seller activity is estimated from completed candle data.</small></div>
+   </div>
+   <p class="muted" id="forwardDisclaimer" style="margin-top:10px">No scenario is available yet. Waiting for the background model to process enough completed candles.</p>
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px">
-   <h2 style="margin:0">Saved scenario readings</h2><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill" id="predictionPageCount">0 saved readings</span><button id="deleteAllPredictions" type="button" class="danger-button">Delete all</button></div>
+   <h2 style="margin:0">Historical readings · past predictions, not current forecasts</h2><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill" id="predictionPageCount">0 saved readings</span><button id="deleteAllPredictions" type="button" class="danger-button">Delete all</button></div>
   </div>
   <div id="predictionPageHistory" class="log" style="max-height:none;overflow:visible;margin-top:10px">No recorded scenarios yet.</div>
  </section>
@@ -581,9 +591,54 @@ function showPage(page){
  $("dataSourcesTab").classList.toggle("active",sources);
  $("johnDetailsTab").classList.toggle("active",details);
  document.body.classList.remove("sidebar-open");
- if(predictions)renderPrediction(selectedPrediction||predictionHistory.at(-1));
+ if(predictions){renderPrediction(selectedPrediction||predictionHistory.at(-1));refreshForwardScenario();}
  if(sources){renderDataSources();loadGlobalSnapshots();}
  if(details)syncDashboardSummary();
+}
+let forwardScenarioRequest=0;
+async function refreshForwardScenario(){
+ const request=++forwardScenarioRequest;
+ const symbol=$("symbol").value,tf=$("predictionInterval").value;
+ const status=$("predictionPageStatus");
+ const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ put("forwardPressure","Loading current scenario…");put("forwardAsOf",symbol+" · "+tf);
+ if(status)status.textContent="Loading the latest completed-candle scenario for "+symbol+" "+tf+"…";
+ try{
+  const response=await fetch("/api/john-state?symbol="+encodeURIComponent(symbol)+"&timeframe="+encodeURIComponent(tf),{cache:"no-store"});
+  if(!response.ok)throw new Error("Server returned "+response.status);
+  const payload=await response.json();
+  if(request!==forwardScenarioRequest)return;
+  const row=payload.state||{},saved=row.state||{},bg=saved.backgroundJohn||{},scenario=bg.forwardScenario;
+  if(!scenario){
+   put("forwardPressure","Waiting for enough completed candles");put("forwardRange","—");put("forwardCenter","—");
+   put("forwardContext","—");put("forwardHorizon","No three-candle scenario has been saved yet.");
+   put("forwardValidUntil","—");put("forwardFlow","This timeframe is processed independently.");
+   put("forwardDisclaimer","John needs at least 16 valid completed candles before it can create a forward scenario. Old saved readings are not substituted.");
+   if(status)status.textContent="No current forward scenario is saved for "+symbol+" "+tf+" yet.";
+   return;
+  }
+  const range=scenario.expectedRange||{},evidence=scenario.evidence||{},evaluation=bg.forwardScenarioEvaluation||{};
+  const money=v=>Number(v)>0?fmt(Number(v)):"—";
+  const pressure=scenario.pressure==="upward_pressure"?"Upward pressure":scenario.pressure==="downward_pressure"?"Downward pressure":"Mixed / range conditions";
+  put("forwardPressure",pressure);
+  put("forwardAsOf","Created from candle close "+new Date(scenario.createdAt).toLocaleString()+" · "+(scenario.symbol||symbol)+" · "+(scenario.timeframe||tf));
+  put("forwardRange",money(range.low)+" – "+money(range.high));
+  put("forwardHorizon","Next "+(scenario.horizonBars||3)+" completed candles · range estimate");
+  put("forwardCenter",money(scenario.centerEstimate));
+  put("forwardValidUntil","Scenario horizon ends around "+new Date(scenario.validUntil).toLocaleString());
+  put("forwardContext","Trend "+(scenario.evidence?.trendAgreement?"consistent":"not confirmed"));
+  put("forwardFlow","Estimated buyer share "+(Number(evidence.buyerShare)*100).toFixed(1)+"% · flow "+(evidence.flowCorroboratesTrend?"supports recent trend":"does not confirm recent trend"));
+  const validation=evaluation.evaluatedCount
+   ?" · Earlier scenarios evaluated: "+evaluation.evaluatedCount+" · range contained "+(evaluation.rangeContainmentRate*100).toFixed(1)+"%"
+   :" · Accuracy review begins after future candles complete the forecast horizon.";
+  put("forwardDisclaimer",(scenario.disclaimer||"Conditional scenario only.")+validation);
+  if(status)status.textContent="Latest server-generated forward scenario loaded. It was created at the last processed completed candle.";
+ }catch(error){
+  if(request!==forwardScenarioRequest)return;
+  put("forwardPressure","Scenario unavailable");put("forwardRange","—");put("forwardCenter","—");
+  put("forwardDisclaimer","Could not load the current server scenario: "+error.message);
+  if(status)status.textContent="Could not load a current scenario for "+symbol+" "+tf+".";
+ }
 }
 function renderPredictionPageHistory(){
  const host=$("predictionPageHistory");if(!host)return;
@@ -1736,5 +1791,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{if($("predictionPage").style.display!=="none")refreshForwardScenario();}); $("generatePredictionNow").onclick=()=>refreshForwardScenario();showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
