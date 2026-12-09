@@ -1541,26 +1541,30 @@ function connectBackground(sym){
 }
 function stopBackground(){clearTimeout(state.backgroundReconnectTimer);if(state.backgroundWs){const ws=state.backgroundWs;state.backgroundWs=null;try{ws.close();}catch(e){}}}
 let bybitChartRefreshTimer=null,bybitPingTimer=null;
-function bybitInterval(tf){return ({ "1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","8h":"480","12h":"720","1d":"D","3d":"D","1w":"W","1M":"M"})[tf]||"15";}
-function aggregateBybitThreeDay(rows){
+function bybitInterval(tf){return ({ "1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","8h":"240","12h":"720","1d":"D","3d":"D","1w":"W","1M":"M"})[tf]||"15";}
+function aggregateBybitFixedInterval(rows,durationMs){
  const groups=new Map();
- for(const b of rows){const bucket=Math.floor(Number(b.t)/259200000)*259200000;let g=groups.get(bucket);if(!g){g={...b,t:bucket};groups.set(bucket,g);}else{g.h=Math.max(g.h,b.h);g.l=Math.min(g.l,b.l);g.c=b.c;g.v+=b.v;g.quoteVolume+=b.quoteVolume;}}
+ for(const b of rows){const bucket=Math.floor(Number(b.t)/durationMs)*durationMs;let g=groups.get(bucket);if(!g){g={...b,t:bucket};groups.set(bucket,g);}else{g.h=Math.max(g.h,b.h);g.l=Math.min(g.l,b.l);g.c=b.c;g.v+=b.v;g.quoteVolume+=b.quoteVolume;}}
  return [...groups.values()].sort((a,b)=>a.t-b.t);
 }
 async function loadBybitCandles(sym,tf,limit=1000){
- const interval=bybitInterval(tf),url="https://api.bybit.com/v5/market/kline?category=spot&symbol="+sym.toUpperCase()+"&interval="+interval+"&limit="+limit;
+ // Bybit has no native 8-hour or 3-day spot interval. Build those
+ // chart bars from supported 4-hour and daily candles respectively.
+ const sourceInterval=tf==="8h"?"240":bybitInterval(tf==="3d"?"1d":tf);
+ const url="https://api.bybit.com/v5/market/kline?category=spot&symbol="+sym.toUpperCase()+"&interval="+sourceInterval+"&limit="+limit;
  const res=await fetch(url);if(!res.ok)throw Error("Bybit candle request failed: "+res.status);
  const data=await res.json();if(data.retCode!==0||!Array.isArray(data.result?.list)||!data.result.list.length)throw Error("Bybit returned no "+tf+" candles ("+(data.retMsg||"unknown response")+")");
  let bars=data.result.list.map(k=>({t:Number(k[0]),o:Number(k[1]),h:Number(k[2]),l:Number(k[3]),c:Number(k[4]),v:Number(k[5])||0,quoteVolume:Number(k[6])||0,takerBuyQuoteVolume:0})).sort((a,b)=>a.t-b.t);
- if(tf==="3d")bars=aggregateBybitThreeDay(bars);
+ if(tf==="8h")bars=aggregateBybitFixedInterval(bars,8*60*60*1000);
+ if(tf==="3d")bars=aggregateBybitFixedInterval(bars,3*24*60*60*1000);
  return bars;
 }
 function connect(sym,interval){
  if(bybitChartRefreshTimer){clearInterval(bybitChartRefreshTimer);bybitChartRefreshTimer=null;}
- if(interval==="3d"){
-  // Bybit has daily candles but no native 3-day interval; refresh the
-  // aggregated 3-day chart from Bybit's daily feed without inventing bars.
-  bybitChartRefreshTimer=setInterval(async()=>{try{const bars=await loadBybitCandles(sym,interval);if($("symbol").value.toLowerCase()!==sym||$("interval").value!==interval)return;state.candles=bars;state.price=bars.at(-1).c;$("price").textContent=fmt(state.price);updateChartPageInfo();draw();}catch(e){console.warn("Bybit 3-day refresh failed",e);}},30000);
+ if(interval==="3d"||interval==="8h"){
+  // Bybit lacks native 3-day and 8-hour spot intervals. Refresh their
+  // aggregated candles from supported daily / 4-hour data.
+  bybitChartRefreshTimer=setInterval(async()=>{try{const bars=await loadBybitCandles(sym,interval);if($("symbol").value.toLowerCase()!==sym||$("interval").value!==interval)return;state.candles=bars;state.price=bars.at(-1).c;$("price").textContent=fmt(state.price);$("change").textContent="Bybit spot · aggregated "+interval+" candles";updateChartPageInfo();draw();}catch(e){console.warn("Bybit "+interval+" refresh failed",e);}},30000);
   return;
  }
  const ws=new WebSocket("wss://stream.bybit.com/v5/public/spot");state.ws.push(ws);
