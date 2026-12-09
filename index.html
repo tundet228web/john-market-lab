@@ -237,6 +237,9 @@ if(johnDetailsHost){const detailPanel=document.querySelector("#dashboardPage asi
 function syncDashboardSummary(){
  const copy=(source,target)=>{const a=$(source),b=$(target);if(a&&b)b.textContent=a.textContent;};
  copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("capacity","homeCapacity");copy("depthstatus","homeCapacityDetail");copy("remainingcapacity","homeRemainingBag");copy("remainingcapacitydetail","homeRemainingBagDetail");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
+ const sourceBagLabel=$("nextbagoccupancy")?.parentElement?.querySelector("span")?.textContent;
+ const homeBagLabel=$("homeNextBag")?.parentElement?.querySelector("span");
+ if(sourceBagLabel&&homeBagLabel)homeBagLabel.textContent=sourceBagLabel;
  const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
 }
 const STORAGE_KEY="johnMarketLab:markets:v1";
@@ -1153,6 +1156,25 @@ function evaluate(){
  const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
  $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
  $("journeydetail").textContent="Journey progress "+(capacityProgress*100).toFixed(1)+"% · distance to target "+(progress.distance*100).toFixed(1)+"%";
+ // The server-promoted bag is the authoritative current journey; keep the
+ // headline cards aligned with it rather than the older browser-local journey.
+ if(bgCurrent){
+  const currentAmount=Math.max(0,Number(bgCurrent.occupancy)||0);
+  const currentCapacity=Math.max(0,Number(bgCurrent.capacity)||0);
+  const currentRemaining=Math.max(0,currentCapacity-currentAmount);
+  const currentProgress=currentCapacity>0?Math.min(100,currentAmount/currentCapacity*100):0;
+  $("bag").textContent=fmtUSD(currentAmount);
+  $("bagorigin").textContent="Server-promoted current journey · "+(bgCurrent.direction===1?"upward":"downward")+" · live background estimate";
+  $("bagdetail").textContent=fmtUSD(currentAmount)+" occupied of "+fmtUSD(currentCapacity)+" · "+currentProgress.toFixed(1)+"% collected";
+  $("capacity").textContent=fmtUSD(currentCapacity);
+  $("remainingcapacity").textContent=fmtUSD(currentRemaining);
+  $("remainingcapacitydetail").textContent=fmtUSD(currentRemaining)+" remaining · "+(currentCapacity>0?(currentRemaining/currentCapacity*100).toFixed(1):"0.0")+"%";
+  $("bagbar").style.width=currentProgress+"%";
+  $("destinationmarket").textContent=bgCurrent.direction===1?"Sell area":"Buy area";
+  $("destinationdetail").textContent="John's promoted journey · destination "+(Number(bgCurrent.targetPrice)>0?fmt(Number(bgCurrent.targetPrice)):"recalculating");
+  $("journeyprogress").textContent=currentProgress.toFixed(1)+"%";
+  $("journeydetail").textContent="Current promoted bag progress · "+currentProgress.toFixed(1)+"%";
+ }
  $("pressure").textContent=direction===1?"Buyers":direction===-1?"Sellers":"Buying and selling are balanced";
  $("pressdetail").textContent="Shared model score "+assessment.score.toFixed(2)+" · taker buys "+(f.ratio*100).toFixed(0)+"% · visible CEX bid share "+(d.ratio*100).toFixed(0)+"% across "+d.venues+" venue(s)";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=closedCandles().map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=direction===1,bearish=direction===-1;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;chartScenarioLevels={observation:watch,objective,invalidation,bias:bullish?"BULLISH":bearish?"BEARISH":"MIXED"};$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
