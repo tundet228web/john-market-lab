@@ -970,7 +970,9 @@ function evaluate(){
   saveState();evaluate();return;
  }
  state.bag=clamp(state.deliveryNotional,0,state.capacity);
-
+ $("bag").textContent=fmtUSD(state.bag);
+ $("capacity").textContent=fmtUSD(state.capacity);
+ $("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent="Journey capacity (locked)";
  const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.deliveryNotional/state.capacity*100):0)+"%";
