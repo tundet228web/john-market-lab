@@ -1340,9 +1340,10 @@ function backgroundLiveJourneySnapshot(tf){
  const buy=fresh?clamp(Number(live.takerBuyQuoteVolume)||0,0,quote):0;
  const lastClose=Number(bg.lastClose)||Number(j?.startPrice)||Number(live?.o)||0;
  const price=fresh?Number(live.c):0;
- const movesWith=fresh&&j&&(Number(j.direction)===1?price>=lastClose:price<=lastClose);
- const opposing=Number(j?.direction)===1?quote-buy:buy;
- const bag=j&&cap>0?Math.min(cap,base+(movesWith?Math.max(0,opposing):0)):base;
+ const aligned=Number(j?.direction)===1?buy:Math.max(0,quote-buy);
+ // Provisional current-bag progress follows journey-aligned executed flow
+ // throughout the forming candle, not only when price closes in that direction.
+ const bag=j&&cap>0?Math.min(cap,base+(fresh?Math.max(0,aligned):0)):base;
  // Provisional next-bag collection from the currently forming candle. The
  // worker's saved raw amount contains completed candles only, so add this
  // forming candle estimate for display without writing it back to storage.
