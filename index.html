@@ -798,15 +798,24 @@ function renderNextBagActivity(nb){
   track.appendChild(fill);host.appendChild(track);
   const detail=document.createElement("div");
   detail.className="muted";
-  detail.textContent="The collected amount increases only when eligible activity is seen inside John's collection area. The total bag size stays fixed.";
+  const destination=Number(nb.targetPrice)||0;
+  const destinationLine=document.createElement("div");destinationLine.style.cssText="margin-top:8px;font-weight:700";
+  destinationLine.textContent="AFTER THIS BAG IS FULL · NEXT JOURNEY DESTINATION: "+(destination>0?fmt(destination):"waiting for chart destination");
+  host.appendChild(destinationLine);
+  detail.textContent="Collection zone and destination are different: John collects only inside the collection zone. The destination is the chart-based target for the journey after this bag is promoted. The bag capacity remains fixed while it fills.";
   host.appendChild(detail);
  }
  if(nb?.isCurrentJourney){
   const occupied=Number(nb.occupancy)||0,capacity=Number(nb.capacity)||0;
   const progress=capacity>0?Math.min(100,occupied/capacity*100):0;
   const line=document.createElement("div");
-  line.textContent=(nb.isBackgroundEstimate?"Background estimate · ":"")+(nb.status||"John is filling the bag")+" · "+fmtUSD(occupied)+(nb.isBackgroundEstimate?" estimated amount collected":" collected toward the target")+" · "+fmtUSD(Number(nb.remaining)||0)+" remaining · "+progress.toFixed(1)+"% occupied";
+  const remaining=Math.max(0,capacity-occupied);
+  line.textContent=(nb.isBackgroundEstimate?"Background estimate · ":"")+(nb.status||"John is filling the main capacity bag")+" · "+fmtUSD(occupied)+" occupied of "+fmtUSD(capacity)+" · "+fmtUSD(remaining)+" remaining · "+progress.toFixed(1)+"% occupied";
   host.appendChild(line);
+  const destination=Number(nb.targetPrice)||0;
+  const destinationLine=document.createElement("div");destinationLine.style.cssText="margin-top:8px;font-weight:700";
+  destinationLine.textContent="MAIN BAG DESTINATION · "+(destination>0?fmt(destination):"waiting for chart destination");
+  host.appendChild(destinationLine);
   const track=document.createElement("div");track.style.cssText="height:9px;background:var(--line);border-radius:8px;overflow:hidden;margin:8px 0";
   const fill=document.createElement("div");fill.style.cssText="height:100%;width:"+progress+"%;background:var(--accent);border-radius:8px;transition:width .35s ease";
   track.appendChild(fill);host.appendChild(track);
@@ -873,7 +882,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("previousjourneystatus").textContent="No active journey";
  $("inventoryteststatus").textContent=state.inventoryTest?.status||"No active journey";$("inventoryremaining").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag));$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Waiting";$("inventorydetail").textContent=state.inventoryTest?"Saved unfinished-inventory observation is retained for this market and timeframe.":"John will monitor unfinished inventory after an order-block test during an active journey.";
  const backgroundActive=showBackground&&bgJourney?.promotedFromNextBag?{
-  isCurrentJourney:true,direction:bgJourney.direction,capacity:bgCapacity,occupancy:bgBag,
+  isCurrentJourney:true,direction:bgJourney.direction,targetPrice:bgJourney.targetPrice,capacity:bgCapacity,occupancy:bgBag,
   remaining:Math.max(0,bgCapacity-bgBag),status:"NEW JOURNEY · FILLING"
  }:null;
  const backgroundFinal=bgJourney?.finalizedCollection?{...bgJourney.finalizedCollection,direction:bgJourney.direction,capacity:bgJourney.finalizedCollection.amount,occupancy:bgJourney.finalizedCollection.amount,raw:bgJourney.finalizedCollection.amount,remaining:0,status:"100% · REVERSAL CONFIRMED"}:null;
@@ -893,8 +902,8 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  if(occLabel)occLabel.textContent=nb?.isCurrentJourney?"How much is in John's current bag":"What John is collecting and where he is heading";
  if(capLabel)capLabel.textContent=nb?.isCurrentJourney?"Current bag capacity":"Next bag: total size";
  $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
-  const capacityDestination=displayNb&&!displayNb.isCurrentJourney?estimateCapacityDestination(displayNb.direction,displayNb.capacity):null;
-  $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"John changed direction after confirmation · "+(displayNb.direction===1?"demand-to-supply":"supply-to-demand"):(displayNb.direction===1?"John is collecting buy orders":"John is collecting sell orders")+(displayNb.collectionZone?" between "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection area not established")+(capacityDestination?.price?" · capacity-based estimated destination: "+fmt(capacityDestination.price)+(capacityDestination.projected?" (projected beyond visible orders)":" (visible orders)"):" · waiting for live opposing order data")):"Waiting for John to finish the previous journey";
+  const destinationPrice=Number(displayNb?.isCurrentJourney?(displayNb.targetPrice||j.targetPrice):displayNb?.targetPrice)||0;
+  $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"MAIN CAPACITY BAG · destination after confirmation: "+(destinationPrice>0?fmt(destinationPrice):"waiting for chart destination"):(displayNb.direction===1?"COLLECTING BUY ORDERS":"COLLECTING SELL ORDERS")+(displayNb.collectionZone?" in collection zone "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection zone not established")+" · AFTER BAG IS FULL, NEXT JOURNEY DESTINATION: "+(destinationPrice>0?fmt(destinationPrice):"waiting for chart destination")):"Waiting for John to finish the previous journey";
  $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"Waiting for an estimate of the total bag size";
  $("nextbagremaining").textContent=nb?.isCurrentJourney?fmtUSD(nb.remaining)+" remaining · "+(nb.capacity>0?(nb.occupancy/nb.capacity*100).toFixed(1):"0.0")+"% occupied":nb&&nb.status==="100% · REVERSAL CONFIRMED"?"John confirmed the change. The new journey starts with an empty bag.":nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · fixed bag size":"Waiting for a capacity estimate";
  $("nextbagbar").style.width=nb&&nb.capacity>0?(nb.isCurrentJourney?Math.min(100,nb.occupancy/nb.capacity*100)+"%":nb.status==="100% · REVERSAL CONFIRMED"?"100%":Math.min(99.5,nb.occupancy/nb.capacity*100)+"%"):"0%";
@@ -1072,7 +1081,7 @@ function evaluate(){
  else if(bagFull&&!reached){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached; delivery progress is tracked separately.";mode="CAPACITY COMPLETE · WAITING";}
  else if(distributionComplete&&!reached){action="Distribution threshold reached — waiting for destination";reason="Recorded opposing-side delivery activity has matched the bag capacity, but the destination has not yet been reached. John cannot complete the journey until both conditions are satisfied.";mode="DISTRIBUTION COMPLETE · DESTINATION PENDING";}
  $("previousjourneystatus").textContent=j.completed?"100% · distributed":(bagFull?(distributionComplete?"100% · distribution recorded":"Bag full · distribution "+(distributionProgress*100).toFixed(1)+"%"):"In progress");
- const localNextBag=state.nextBag,bgCurrent=state.backgroundJohn?.journey?.promotedFromNextBag?{isCurrentJourney:true,isBackgroundEstimate:true,direction:state.backgroundJohn.journey.direction,capacity:Number(state.backgroundJohn.journey.capacity)||0,occupancy:Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0,remaining:Number(state.backgroundJohn.journey.remaining)||Math.max(0,(Number(state.backgroundJohn.journey.capacity)||0)-(Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0)),status:state.backgroundJohn.journey.status||"BACKGROUND REPLAY · NEW JOURNEY ACTIVE",occupancyHistory:state.backgroundJohn.journey.occupancyHistory||[]}:null,nb=bgCurrent?null:localNextBag,displayNb=bgCurrent||nb||(j.promotedFromNextBag?{isCurrentJourney:true,direction:j.direction,capacity:state.capacity,occupancy:state.bag,remaining:Math.max(0,state.capacity-state.bag),status:"NEW JOURNEY · FILLING"}:state.lastFinalizedBag),nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
+ const localNextBag=state.nextBag,bgCurrent=state.backgroundJohn?.journey?.promotedFromNextBag?{isCurrentJourney:true,isBackgroundEstimate:true,direction:state.backgroundJohn.journey.direction,targetPrice:state.backgroundJohn.journey.targetPrice,capacity:Number(state.backgroundJohn.journey.capacity)||0,occupancy:Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0,remaining:Number(state.backgroundJohn.journey.remaining)||Math.max(0,(Number(state.backgroundJohn.journey.capacity)||0)-(Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0)),status:state.backgroundJohn.journey.status||"BACKGROUND REPLAY · NEW JOURNEY ACTIVE",occupancyHistory:state.backgroundJohn.journey.occupancyHistory||[]}:null,nb=bgCurrent?null:localNextBag,displayNb=bgCurrent||nb||(j.promotedFromNextBag?{isCurrentJourney:true,direction:j.direction,targetPrice:j.targetPrice,capacity:state.capacity,occupancy:state.bag,remaining:Math.max(0,state.capacity-state.bag),status:"NEW JOURNEY · FILLING"}:state.lastFinalizedBag),nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
  let reversalConfirmed=false,reversalText="Not confirmed yet",reversalReason="Waiting for the previous journey to complete.";
  if(nb){
   // Unconfirmed collection stays provisional; stale saved capacity must never display as 100% full.
