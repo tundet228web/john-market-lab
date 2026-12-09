@@ -773,7 +773,7 @@ function renderNextBagActivity(nb){
  }
  if(nb?.isCurrentJourney){
   const line=document.createElement("div");
-  line.textContent="NEW JOURNEY FILLING · "+fmtUSD(Number(nb.occupancy)||0)+" distributed into the bag · "+fmtUSD(Number(nb.remaining)||0)+" remaining · "+(Number(nb.capacity)>0?(Number(nb.occupancy)/Number(nb.capacity)*100).toFixed(1):"0.0")+"% occupied";
+  line.textContent=(nb.isBackgroundEstimate?"SERVER 15m REPLAY · ":"")+"NEW JOURNEY FILLING · "+fmtUSD(Number(nb.occupancy)||0)+(nb.isBackgroundEstimate?" recorded background occupancy":" distributed into the bag")+" · "+fmtUSD(Number(nb.remaining)||0)+" remaining · "+(Number(nb.capacity)>0?(Number(nb.occupancy)/Number(nb.capacity)*100).toFixed(1):"0.0")+"% occupied";
   host.appendChild(line);return;
  }
  const events=(nb?.contributions||[]).slice(-8).reverse();
@@ -1001,7 +1001,7 @@ function evaluate(){
  else if(bagFull&&!reached){action="John’s bag is full — waiting for the destination zone";reason="The current bag occupancy has reached its locked capacity. No new journey starts until the destination is reached; delivery progress is tracked separately.";mode="CAPACITY COMPLETE · WAITING";}
  else if(distributionComplete&&!reached){action="Distribution threshold reached — waiting for destination";reason="Recorded opposing-side delivery activity has matched the bag capacity, but the destination has not yet been reached. John cannot complete the journey until both conditions are satisfied.";mode="DISTRIBUTION COMPLETE · DESTINATION PENDING";}
  $("previousjourneystatus").textContent=j.completed?"100% · distributed":(bagFull?(distributionComplete?"100% · distribution recorded":"Bag full · distribution "+(distributionProgress*100).toFixed(1)+"%"):"In progress");
- const nb=state.nextBag,displayNb=nb?nb:(j.promotedFromNextBag?{isCurrentJourney:true,direction:j.direction,capacity:state.capacity,occupancy:state.bag,remaining:Math.max(0,state.capacity-state.bag),status:"NEW JOURNEY · FILLING"}:state.lastFinalizedBag),nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
+ const nb=state.nextBag,bgCurrent=state.backgroundJohn?.journey?.promotedFromNextBag?{isCurrentJourney:true,isBackgroundEstimate:true,direction:state.backgroundJohn.journey.direction,capacity:Number(state.backgroundJohn.journey.capacity)||0,occupancy:Number(state.backgroundJohn.journey.bag)||0,remaining:Number(state.backgroundJohn.journey.remaining)||Math.max(0,(Number(state.backgroundJohn.journey.capacity)||0)-(Number(state.backgroundJohn.journey.bag)||0)),status:"BACKGROUND REPLAY · NEW JOURNEY ACTIVE"}:null,displayNb=nb?nb:(j.promotedFromNextBag?{isCurrentJourney:true,direction:j.direction,capacity:state.capacity,occupancy:state.bag,remaining:Math.max(0,state.capacity-state.bag),status:"NEW JOURNEY · FILLING"}:state.lastFinalizedBag||bgCurrent),nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
  let reversalConfirmed=false,reversalText="Not confirmed",reversalReason="Waiting for the previous journey to complete.";
  if(nb){
   const structureBreak=!!lastForReversal&&priorForReversal.length>=3&&(nb.direction===1?lastForReversal.c>Math.max(...priorForReversal.map(c=>c.h)):lastForReversal.c<Math.min(...priorForReversal.map(c=>c.l)));
