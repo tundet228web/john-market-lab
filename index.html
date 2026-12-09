@@ -732,7 +732,8 @@ function startJourney(direction,z,lockedCapacity,seedBag=null){
  const targetPrice=direction===1?(target>state.price?target:fallback):(target<state.price?target:fallback);
  const locked=Math.max(0,Number(lockedCapacity)||0);
  state.bias=direction;state.target=direction===1?"supply":"demand";state.targetPrice=targetPrice;
- state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false,promotedFromNextBag:!!seedBag};
+ const nextDirection=-direction,nextRegions=studyPriceRegions(nextDirection,z);
+ state.journey={id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),startPrice:state.price,startedAt:Date.now(),direction,targetPrice,nextCollectionZone:nextRegions?.entry||null,nextTargetPrice:nextDirection===1?z.s:z.d,capacityCalibration:lastCapacityCalibration?{...lastCapacityCalibration}:null,capacityAlertSent:false,capacityAlertPending:false,completionAlertSent:false,completionAlertPending:false,promotedFromNextBag:!!seedBag};
  // The collected next bag fixes capacity; its contents are not treated as already distributed.
  state.rawBag=0;state.bag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=state.price;state.processedTradeIds=new Set();state.inventoryTest=null;state.capacity=locked;state.capacityLocked=state.capacity>0;
  log("John started a "+(direction===1?"demand-to-supply":"supply-to-demand")+" journey. New bag capacity is locked at "+fmtUSD(locked)+"; occupancy starts at 0% and remaining starts at 100%.");
@@ -988,12 +989,25 @@ function evaluate(){
 }
 function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.ws=[];if(state.reconnectTimer)clearTimeout(state.reconnectTimer);}
 function updateStoredPost100State(d,tf,candle=null){
- const j=d&&d.journey;if(!j)return;const cap=Number(d.capacity)||0,bag=Number(d.bag)||0,delivery=Number(d.deliveryNotional)||0,full=cap>0&&bag>=cap*.999,prior=d.post100State||{};
- if(full&&!j.capacityReachedAt)j.capacityReachedAt=candle?(Number(candle.T)||Date.now()):Date.now();
- let reached=!!prior.destinationReached;if(candle&&cap>0&&Number(j.targetPrice)>0)reached=j.direction===1?Number(candle.c)>=Number(j.targetPrice):Number(candle.c)<=Number(j.targetPrice);
- const delivered=cap>0&&delivery>=cap*.999;let status=!full?"COLLECTING":!reached?"100% · WAITING FOR DESTINATION":!delivered?"DESTINATION · DELIVERY INCOMPLETE":"COMPLETION CONDITIONS MET";
- if(full&&reached&&delivered&&!j.completed){j.completed=true;j.completedAt=candle?(Number(candle.T)||Date.now()):Date.now();if(!d.nextBag)d.nextBag={direction:-j.direction,capacity:0,occupancy:0,raw:0,startedAt:j.completedAt,status:"AWAITING NEW CAPACITY",createdAt:j.completedAt};status="JOURNEY COMPLETE · NEXT BAG OBSERVING";}
- d.post100State={status,firstFullAt:j.capacityReachedAt||null,lastUpdatedAt:Date.now(),destinationReached:reached,deliveryProgress:cap?Math.min(100,delivery/cap*100):0,deliveryComplete:delivered,returns:Number(d.returnNotional)||0,completed:!!j.completed,interval:tf};
+ const j=d&&d.journey;if(!j)return;
+ const cap=Number(d.capacity)||0,delivery=Number(d.deliveryNotional)||0;
+ d.bag=cap>0?clamp(delivery,0,cap):0;
+ const full=cap>0&&delivery>=cap*.999,prior=d.post100State||{};
+ if(full&&!j.capacityReachedAt)j.capacityReachedAt=candle?(Number(candle.T)||Number(candle.closedAt)||Date.now()):Date.now();
+ let reached=!!prior.destinationReached;
+ if(candle&&cap>0&&Number(j.targetPrice)>0)reached=j.direction===1?Number(candle.c)>=Number(j.targetPrice):Number(candle.c)<=Number(j.targetPrice);
+ const delivered=full;
+ let status=!full?"PROCESSING BAG":!reached?"100% PROCESSED · WAITING FOR DESTINATION":"JOURNEY COMPLETE";
+ if(full&&reached&&!j.completed){
+  j.completed=true;j.completedAt=candle?(Number(candle.T)||Number(candle.closedAt)||Date.now()):Date.now();
+  if(!d.nextBag)d.nextBag={direction:-j.direction,capacity:0,occupancy:0,raw:0,startedAt:j.completedAt,
+   collectionZone:j.nextCollectionZone||null,targetPrice:Number(j.nextTargetPrice)||0,
+   status:j.nextCollectionZone?"COLLECTING IN ZONE":"WAITING FOR COLLECTION ZONE",createdAt:j.completedAt};
+  status="JOURNEY COMPLETE · NEXT BAG OBSERVATION";
+ }
+ d.post100State={status,firstFullAt:j.capacityReachedAt||null,lastUpdatedAt:Date.now(),destinationReached:reached,
+  deliveryProgress:cap?Math.min(100,delivery/cap*100):0,deliveryComplete:delivered,
+  remaining:Math.max(0,cap-delivery),returns:Number(d.returnNotional)||0,completed:!!j.completed,interval:tf};
 }
 function updateInactiveTimeframeCandle(sym,tf,k){
  try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),key=sym+"|"+tf,d=store[key];if(!d||!d.journey)return;updateStoredPost100State(d,tf,k);d.lastClosedCandle={t:Number(k.t),o:Number(k.o),h:Number(k.h),l:Number(k.l),c:Number(k.c),closedAt:Number(k.T)||Date.now()};d.savedAt=Date.now();store[key]=d;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));renderAllTimeframePost100();}catch(e){console.warn("Inactive timeframe candle update failed",e);}
@@ -1062,7 +1076,7 @@ function updateInactiveTimeframeBags(trade){
     if(aligned){
      d.rawBag=(Number(d.rawBag)||0)+notional;
      d.journeyHandled=(Number(d.journeyHandled)||0)+notional;
-     d.bag=clamp(d.rawBag,0,Number(d.capacity));
+     d.bag=clamp(Number(d.deliveryNotional)||0,0,Number(d.capacity));
     }else if(movedToward){
      d.deliveryNotional=(Number(d.deliveryNotional)||0)+notional;
     }else{
