@@ -625,12 +625,12 @@ async function refreshForwardScenario(){
   const money=v=>Number(v)>0?fmt(Number(v)):"—";
   const pressure=scenario.pressure==="upward_pressure"?"Upward pressure":scenario.pressure==="downward_pressure"?"Downward pressure":"Mixed / range conditions";
   put("forwardPressure",pressure);
-  put("forwardAsOf","Created from candle close "+new Date(scenario.createdAt).toLocaleString()+" · "+(scenario.symbol||symbol)+" · "+(scenario.timeframe||tf));
+  put("forwardAsOf","Generated "+new Date(scenario.createdAt).toLocaleString()+" · "+(scenario.symbol||symbol)+" · "+(scenario.timeframe||tf));
   put("forwardRange",money(range.low)+" – "+money(range.high));
   put("forwardHorizon","Next "+(scenario.horizonBars||3)+" completed candles · range estimate");
   put("forwardCenter",money(scenario.centerEstimate));
   put("forwardValidUntil","Scenario horizon ends around "+new Date(scenario.validUntil).toLocaleString());
-  put("forwardContext","Trend "+(scenario.evidence?.trendAgreement?"consistent":"not confirmed"));
+  put("forwardContext","Trend "+(scenario.evidence?.trendAgreement?"consistent":"not confirmed")+" · evidence score "+(Number.isFinite(Number(scenario.evidenceScore))?scenario.evidenceScore+"/100":"not available"));
   put("forwardFlow","Estimated buyer share "+(Number(evidence.buyerShare)*100).toFixed(1)+"% · flow "+(evidence.flowCorroboratesTrend?"supports recent trend":"does not confirm recent trend"));
   const directional=scenario.pressure==="upward_pressure"||scenario.pressure==="downward_pressure";
   const bullish=scenario.pressure==="upward_pressure";
@@ -651,7 +651,7 @@ async function refreshForwardScenario(){
   const validation=evaluation.evaluatedCount
    ?" · Earlier scenarios evaluated: "+evaluation.evaluatedCount+" · range contained "+(evaluation.rangeContainmentRate*100).toFixed(1)+"%"
    :" · Accuracy review begins after future candles complete the forecast horizon.";
-  put("forwardDisclaimer",(scenario.disclaimer||"Conditional scenario only.")+validation);
+  put("forwardDisclaimer",(scenario.disclaimer||"Conditional scenario only.")+" Evidence score is not a success probability."+validation);
   if(status)status.textContent="Fresh forward prediction generated at "+new Date(scenario.createdAt).toLocaleTimeString()+". Next automatic generation in up to 10 minutes.";
  }catch(error){
   if(request!==forwardScenarioRequest)return;
