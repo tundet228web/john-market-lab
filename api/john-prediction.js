@@ -1,0 +1,54 @@
+const SUPABASE_URL=process.env.SUPABASE_URL;
+const SUPABASE_KEY=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
+const MODEL_VERSION="john-v2";
+const TF_MS={"1m":60000,"3m":180000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"6h":21600000,"8h":28800000,"12h":43200000,"1d":86400000,"3d":259200000,"1w":604800000,"1M":2592000000};
+const TIMEFRAMES=new Set(Object.keys(TF_MS));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function send(res,status,body){res.status(status).setHeader("Cache-Control","no-store");res.json(body);}
+async function db(path,options={}){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{...options,headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+SUPABASE_KEY,"Content-Type":"application/json",Prefer:options.method==="POST"?"resolution=merge-duplicates,return=representation":"return=representation",...(options.headers||{})}});const t=await r.text();if(!r.ok)throw new Error("Database HTTP "+r.status+": "+t.slice(0,250));return t?JSON.parse(t):null;}
+function direction(rows){if(rows.length<8)return 0;const net=rows.at(-1).close-rows[0].open;return Math.abs(net)<1e-12?0:net>0?1:-1;}
+function buildScenario(rows,symbol,tf,livePrice,oldBg){
+ const recent=rows.slice(-24);if(recent.length<16)return null;
+ const ranges=[];for(let i=1;i<recent.length;i++){const c=recent[i],p=recent[i-1];const tr=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));if(tr>0)ranges.push(tr);}
+ if(ranges.length<10)return null;
+ const atr=ranges.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,ranges.length);
+ const short=recent.slice(-12),previous=recent.slice(-24,-12),dir=direction(short),priorDir=direction(previous);
+ const quote=short.reduce((s,c)=>s+c.quoteVolume,0),buys=short.reduce((s,c)=>s+c.takerBuyQuote,0),buyerShare=quote>0?buys/quote:.5;
+ const flowAligned=dir===1?buyerShare>=.52:dir===-1?buyerShare<=.48:false;
+ const trendAligned=dir!==0&&priorDir===dir;
+ const directional=trendAligned&&flowAligned;
+ const pressure=directional?(dir===1?"upward_pressure":"downward_pressure"):"mixed_pressure";
+ const price=livePrice>0?livePrice:recent.at(-1).close;
+ const horizonBars=3,radius=atr*Math.sqrt(horizonBars)*1.15,drift=pressure==="upward_pressure"?atr*.35:pressure==="downward_pressure"?-atr*.35:0,center=price+drift;
+ const support=Math.min(...recent.slice(0,-1).map(c=>c.low)),resistance=Math.max(...recent.slice(0,-1).map(c=>c.high));
+ const createdAt=new Date().toISOString(),validUntil=new Date(Date.now()+(TF_MS[tf]||60000)*horizonBars).toISOString();
+ const confidenceEvidence={trendAgreement:trendAligned,flowCorroboratesTrend:flowAligned,buyerShare,completedCandles:recent.length,priorTrend:priorDir,currentTrend:dir};
+ const evidenceScore=Math.round((trendAligned?35:0)+(flowAligned?35:0)+(Math.min(1,Math.abs(buyerShare-.5)/.15)*15)+(recent.length>=24?15:8));
+ const scenario={id:symbol+"|"+tf+"|"+Date.now(),symbol,timeframe:tf,createdAt,asOfPrice:price,horizonBars,validUntil,pressure,priorTrend:priorDir,currentTrend:dir,observedBuyerShare:buyerShare,expectedRange:{low:Math.max(0,price+Math.min(0,drift)-radius),high:price+Math.max(0,drift)+radius},centerEstimate:Math.max(0,center),conditionalScenarios:{continuation:{low:Math.max(0,center-radius*.75),high:center+radius*.75,condition:"Requires trend and flow to remain aligned"},counterMove:{low:Math.max(0,price-Math.max(atr,radius*.55)),high:price+Math.max(atr,radius*.55),condition:"A move against recent direction develops"},rangeBound:{low:Math.max(0,price-atr*.65),high:price+atr*.65,condition:"Price remains within recent volatility"}},recentSupport:support,recentResistance:resistance,atrEstimate:atr,evidence:confidenceEvidence,evidenceScore,source:"fresh_completed_candles_plus_live_price_snapshot",status:"FORWARD_SCENARIO · EDUCATIONAL ONLY",disclaimer:"A new conditional projection based on completed candles and the latest available price snapshot. No forecast is guaranteed; evidence score is not a probability of success.",takeProfitReference:directional?(dir===1?price+radius:Math.max(0,price-radius)):null,stopLossReference:directional?(dir===1?Math.max(0,price-atr):price+atr):null,invalidationReference:directional?(dir===1?support:resistance):null};
+ const history=Array.isArray(oldBg.forwardScenarioHistory)?oldBg.forwardScenarioHistory:[];
+ const lastClosed=recent.at(-1);
+ for(const old of history){if(!old.evaluatedAt&&Date.parse(lastClosed.closeTime)>=Date.parse(old.validUntil)){const actual=lastClosed.close,lo=Number(old.expectedRange?.low),hi=Number(old.expectedRange?.high),mid=Number(old.centerEstimate);old.evaluatedAt=lastClosed.closeTime;old.outcome={observedClose:actual,withinExpectedRange:actual>=lo&&actual<=hi,absoluteCenterError:Number.isFinite(mid)?Math.abs(actual-mid):null,centerErrorPercent:mid>0?Math.abs(actual-mid)/mid*100:null};}}
+ const nextHistory=history.slice(-119).concat([scenario]).slice(-120),evaluated=nextHistory.filter(x=>x.outcome).slice(-30);
+ const evaluation={evaluatedCount:evaluated.length,withinRangeCount:evaluated.filter(x=>x.outcome.withinExpectedRange).length,rangeContainmentRate:evaluated.length?evaluated.filter(x=>x.outcome.withinExpectedRange).length/evaluated.length:null,lastEvaluatedAt:evaluated.at(-1)?.evaluatedAt||null,source:"later_completed_candle_outcome"};
+ return {scenario,history:nextHistory,evaluation};
+}
+module.exports=async(req,res)=>{
+ if(req.method!=="POST")return send(res,405,{error:"POST required"});
+ if(!SUPABASE_URL||!SUPABASE_KEY)return send(res,503,{error:"Server database credentials are not configured."});
+ const body=req.body||{},symbol=String(body.symbol||"BTCUSDT").toUpperCase(),tf=String(body.timeframe||"15m");
+ if(!/^[A-Z0-9]{5,20}$/.test(symbol)||!TIMEFRAMES.has(tf))return send(res,400,{error:"Invalid symbol or timeframe."});
+ try{
+  const kurl=new URL("https://api.binance.com/api/v3/klines");kurl.searchParams.set("symbol",symbol);kurl.searchParams.set("interval",tf);kurl.searchParams.set("limit","180");
+  const kr=await fetch(kurl);if(!kr.ok)throw new Error("Market candles HTTP "+kr.status);const raw=await kr.json();
+  const now=Date.now(),rows=raw.filter(k=>Number(k[6])<now).map(k=>({openTime:Number(k[0]),closeTime:new Date(Number(k[6])).toISOString(),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[7]),takerBuyQuote:Number(k[10])}));
+  if(rows.length<16)return send(res,422,{error:"Not enough completed candles to create a fresh forward prediction."});
+  let live=rows.at(-1).close;try{const tr=await fetch("https://api.binance.com/api/v3/ticker/price?symbol="+encodeURIComponent(symbol));if(tr.ok){const p=await tr.json();if(Number(p.price)>0)live=Number(p.price);}}catch{}
+  const existing=await db("john_timeframe_states?select=state,replay_status,replay_source,candles_processed&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(tf)+"&model_version=eq."+MODEL_VERSION+"&limit=1");
+  const row=existing[0]||{},saved=row.state||{},bg=saved.backgroundJohn||{};
+  const built=buildScenario(rows,symbol,tf,live,bg);if(!built)return send(res,422,{error:"Could not calculate a scenario from the available candle history."});
+  const nextBg={...bg,forwardScenario:built.scenario,forwardScenarioHistory:built.history,forwardScenarioEvaluation:built.evaluation,forwardScenarioGeneratedAt:built.scenario.createdAt,forwardScenarioCadenceMinutes:10};
+  const nextState={...saved,backgroundJohn:nextBg};
+  const savedRows=await db("john_timeframe_states?on_conflict=symbol,timeframe,model_version",{method:"POST",body:JSON.stringify({symbol,timeframe:tf,model_version:MODEL_VERSION,state:nextState,replay_status:row.replay_status||"not_started",replay_source:row.replay_source||"live_only",candles_processed:row.candles_processed||0,last_market_event_at:rows.at(-1).closeTime,last_saved_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+  return send(res,200,{generated:true,mode:"forward_only",state:{symbol,timeframe:tf,state:nextState},scenario:built.scenario,evaluation:built.evaluation});
+ }catch(e){return send(res,502,{error:"Could not generate a fresh forward prediction.",detail:String(e.message||e).slice(0,250)});}
+};
