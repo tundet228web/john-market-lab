@@ -1177,7 +1177,7 @@ function updateInactiveTimeframeCandle(sym,tf,k){
     const structureBreak=nb.direction===1?last.c>Math.max(...prior.map(x=>x.h)):last.c<Math.min(...prior.map(x=>x.l));
     if(bias===nb.direction&&structureBreak){nb.reversalConfirmed=true;nb.reversalConfirmedAt=candle.closedAt;nb.status="Change confirmed · finishing the bag";}
    }
-   if(nb.reversalConfirmed&&Number(nb.raw)>0){
+   if(nb.reversalConfirmed&&Number(nb.raw)>0&&d.journey?.completed){
     const amount=Number(nb.raw),direction=nb.direction;
     d.journey={id:"inactive-"+candle.closedAt,startPrice:candle.c,startedAt:candle.closedAt,direction,targetPrice:Number(nb.targetPrice)||candle.c,completed:false,promotedFromNextBag:true,finalizedCollection:{amount,at:candle.closedAt,reason:"confirmed_market_reversal"}};
     d.capacity=amount;d.rawBag=0;d.bag=0;d.journeyHandled=0;d.deliveryNotional=0;d.returnNotional=0;d.lastProcessedPrice=candle.c;d.bias=direction;d.target=direction===1?"supply":"demand";d.nextBag=null;
@@ -1264,13 +1264,28 @@ function updateInactiveTimeframeBags(trade){
    // so out-of-zone trades can never be replayed later as eligible collection.
    const nb=d.nextBag;
    if(nb&&trade.t>=Number(nb.startedAt)){
+    // Inactive timeframes must lock a bag size once. If an older saved state
+    // created a zero-capacity next bag, use the previous journey's known
+    // capacity as a one-time fallback; never grow capacity alongside collection.
+    if(!(Number(nb.capacity)>0)&&Number(d.capacity)>0){
+     nb.capacity=Number(d.capacity);nb.remainingEstimate=Number(d.capacity);
+     nb.remaining=Number(d.capacity);nb.capacityLockedAtStart=true;
+     nb.capacitySource="previous_journey_capacity_fallback";
+    }
+    const fixedCapacity=Math.max(0,Number(nb.capacity)||0);
+    const collected=Math.min(fixedCapacity,Math.max(0,Number(nb.raw)||0));
     const qualifies=(nb.direction===1&&trade.buy)||(nb.direction===-1&&!trade.buy);
     const zone=nb.collectionZone;
-    const inside=zone&&trade.p>=Number(zone.low)&&trade.p<=Number(zone.high);
-    if(qualifies&&inside){const amount=notional;nb.raw=(Number(nb.raw)||0)+amount;nb.contributions=(nb.contributions||[]).concat([{at:trade.t,price:trade.p,amount,total:nb.raw,source:"live_aggregate_trade"}]).slice(-30);}
-    const reserve=Math.max(Number(nb.remainingEstimate)||0,Math.max(Number(nb.capacity)||0,Number(nb.raw)||0)*0.1);
-    nb.remainingEstimate=reserve;nb.capacity=(Number(nb.raw)||0)+reserve;nb.occupancy=Number(nb.raw)||0;
-    if(nb.reversalConfirmed&&nb.raw>0){
+    const inside=zone&&Number.isFinite(Number(zone.low))&&Number.isFinite(Number(zone.high))&&trade.p>=Number(zone.low)&&trade.p<=Number(zone.high);
+    if(fixedCapacity>0&&qualifies&&inside&&collected<fixedCapacity){
+     const amount=Math.min(notional,fixedCapacity-collected);
+     nb.raw=collected+amount;
+     nb.contributions=(nb.contributions||[]).concat([{at:trade.t,price:trade.p,amount,total:nb.raw,source:"live_aggregate_trade"}]).slice(-30);
+    }else nb.raw=collected;
+    nb.capacity=fixedCapacity;nb.occupancy=Math.min(fixedCapacity,Number(nb.raw)||0);
+    nb.remaining=Math.max(0,fixedCapacity-nb.occupancy);
+    nb.remainingEstimate=nb.remaining;
+    if(nb.reversalConfirmed&&nb.raw>0&&j?.completed){
      const nc=Number(nb.raw)||Number(nb.occupancy),nd=nb.direction;
      d.journey={id:"bg-"+trade.id,startPrice:trade.p,startedAt:trade.t,direction:nd,targetPrice:Number(nb.targetPrice)||trade.p,completed:false,promotedFromNextBag:true};
      d.capacity=nc;d.rawBag=0;d.bag=0;d.journeyHandled=0;d.deliveryNotional=0;d.returnNotional=0;d.lastProcessedPrice=trade.p;
