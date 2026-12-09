@@ -770,13 +770,12 @@ function estimateCapacityDestination(direction,capacity){
   byPrice.set(p,(byPrice.get(p)||0)+p*q);
  }
  const levels=[...byPrice.entries()].map(([price,notional])=>({price,notional})).sort((a,b)=>direction===1?a.price-b.price:b.price-a.price);
- if(!levels.length)return {price:null,available:0,matched:false,projected:false};
+ if(!levels.length)return {price:null,available:0,matched:false,projected:false,reason:"No eligible opposing order-book levels"};
  let cumulative=0;
  for(const level of levels){cumulative+=level.notional;if(cumulative>=cap)return {price:level.price,available:cumulative,matched:true,projected:false};}
- const edge=levels[levels.length-1].price,span=Math.abs(edge-price);
- const projectedDistance=span*(cap/Math.max(cumulative,1));
- const projectedPrice=direction===1?price+projectedDistance:Math.max(0,price-projectedDistance);
- return {price:projectedPrice,available:cumulative,matched:false,projected:true};
+ // Never extrapolate price beyond the furthest visible order-book level.
+ // If visible liquidity cannot cover the whole bag, a destination is not supported by the data.
+ return {price:null,available:cumulative,matched:false,projected:false,reason:"Visible opposing liquidity is smaller than the next bag capacity"};
 }
 function renderNextBagActivity(nb){
  const host=$("nextbagactivity");if(!host)return;
