@@ -722,7 +722,8 @@ function depth(){
 }
 function chartJohnJourney(){
  const tf=$("interval").value,remote=state.backgroundTimeframeRows?.[tf]?.backgroundJohn||{};
- const j=state.journey||remote.journey||null,nb=remote.nextBag||null;
+ const local=state.journey||null,remoteJourney=remote.journey||null,nb=remote.nextBag||null;
+ const j=local&&Number(local.targetPrice)>0?local:remoteJourney;
  if(j&&Number(j.targetPrice)>0)return {direction:Number(j.direction)||1,targetPrice:Number(j.targetPrice)};
  if(nb&&Number(nb.targetPrice)>0)return {direction:Number(nb.direction)||1,targetPrice:Number(nb.targetPrice)};
  return null;
@@ -1280,7 +1281,7 @@ function evaluate(){
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook();
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();saveState();renderAllTimeframePost100();
 }
-function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.ws=[];if(state.reconnectTimer)clearTimeout(state.reconnectTimer);if(bybitChartRefreshTimer){clearInterval(bybitChartRefreshTimer);bybitChartRefreshTimer=null;}}
+function closeSockets(){state.ws.forEach(w=>{try{w.close();}catch(e){}});state.ws=[];if(state.reconnectTimer)clearTimeout(state.reconnectTimer);if(bybitChartRefreshTimer){clearInterval(bybitChartRefreshTimer);bybitChartRefreshTimer=null;}if(bybitPingTimer){clearInterval(bybitPingTimer);bybitPingTimer=null;}}
 function updateStoredPost100State(d,tf,candle=null){
  const j=d&&d.journey;if(!j)return;
  const cap=Number(d.capacity)||0,delivery=Number(d.deliveryNotional)||0;
@@ -1538,7 +1539,7 @@ function connectBackground(sym){
  ws.onclose=()=>{if(state.backgroundWs===ws)state.backgroundWs=null;markFeed("trades","stale","Binance aggregate-trade stream disconnected; reconnecting.");markFeed("depth","stale","Binance depth stream disconnected; reconnecting.");setStatus(false,"Background collector reconnecting");clearTimeout(state.backgroundReconnectTimer);state.backgroundReconnectTimer=setTimeout(()=>connectBackground(sym),2500);};
 }
 function stopBackground(){clearTimeout(state.backgroundReconnectTimer);if(state.backgroundWs){const ws=state.backgroundWs;state.backgroundWs=null;try{ws.close();}catch(e){}}}
-let bybitChartRefreshTimer=null;
+let bybitChartRefreshTimer=null,bybitPingTimer=null;
 function bybitInterval(tf){return ({ "1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","8h":"480","12h":"720","1d":"D","3d":"D","1w":"W","1M":"M"})[tf]||"15";}
 function aggregateBybitThreeDay(rows){
  const groups=new Map();
@@ -1563,10 +1564,10 @@ function connect(sym,interval){
  }
  const ws=new WebSocket("wss://stream.bybit.com/v5/public/spot");state.ws.push(ws);
  const topic="kline."+bybitInterval(interval)+"."+sym.toUpperCase();
- ws.onopen=()=>{ws.send(JSON.stringify({op:"subscribe",args:[topic]}));markFeed("candles","online","Bybit spot "+interval+" kline WebSocket connected.");};
+ ws.onopen=()=>{ws.send(JSON.stringify({op:"subscribe",args:[topic]}));if(bybitPingTimer)clearInterval(bybitPingTimer);bybitPingTimer=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({op:"ping"}));},20000);markFeed("candles","online","Bybit spot "+interval+" kline WebSocket connected.");};
  ws.onmessage=e=>{try{const v=JSON.parse(e.data);if(v.topic!==topic||!Array.isArray(v.data)||!v.data.length)return;markFeed("candles","online","Bybit spot candles updating live.");const k=v.data[0],bar={t:Number(k.start),o:Number(k.open),h:Number(k.high),l:Number(k.low),c:Number(k.close),v:Number(k.volume)||0,quoteVolume:Number(k.turnover)||0,takerBuyQuoteVolume:0},last=state.candles.at(-1);if(last&&last.t===bar.t)state.candles[state.candles.length-1]=bar;else state.candles.push(bar);if(state.candles.length>1000)state.candles.shift();state.price=bar.c;$("price").textContent=fmt(state.price);$("change").textContent="Bybit spot · "+interval+" · "+new Date(bar.t).toLocaleTimeString();updateChartPageInfo();draw();}catch(err){console.error("Bybit candle stream error",err);}};
  ws.onerror=()=>{markFeed("candles","offline","Bybit kline WebSocket error for "+interval+".");log("Bybit chart candle stream error for "+interval);};
- ws.onclose=()=>{if($("symbol").value.toLowerCase()===sym&&$("interval").value===interval)state.reconnectTimer=setTimeout(()=>connect(sym,interval),4000);};
+ ws.onclose=()=>{if(bybitPingTimer){clearInterval(bybitPingTimer);bybitPingTimer=null;}if($("symbol").value.toLowerCase()===sym&&$("interval").value===interval)state.reconnectTimer=setTimeout(()=>connect(sym,interval),4000);};
 }
 async function loadCexSnapshots(){
  const base=$("symbol").value.replace("USDT",""),okxId=pairMap[base]||base+"-USDT";
