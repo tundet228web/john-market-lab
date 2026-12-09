@@ -97,6 +97,14 @@ main#dashboardPage{margin-left:238px}
  #dataSourcesPage{margin:12px!important;padding:0 12px 24px!important}
 }
 @media(min-width:851px){.app-sidebar{transform:none!important}}
+
+/* Dashboard owns the four headline John bag figures. Keep the detail-page
+   calculation nodes in the DOM for its internal logic, but do not display
+   them as duplicate dashboard cards in John details. */
+#johnDetailsContent .metric:has(> #bag),
+#johnDetailsContent .metric:has(> #capacity),
+#johnDetailsContent .metric:has(> #remainingcapacity),
+#johnDetailsContent .metric:has(> #destinationmarket){display:none!important}
 </style></head>
 <body>
 <aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>A market study that updates using public exchange data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
