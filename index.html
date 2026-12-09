@@ -105,6 +105,37 @@ main#dashboardPage{margin-left:238px}
 #johnDetailsContent .metric:has(> #capacity),
 #johnDetailsContent .metric:has(> #remainingcapacity),
 #johnDetailsContent .metric:has(> #destinationmarket){display:none!important}
+
+/* Redesigned Predictions workspace */
+#predictionPage{max-width:none!important;margin:0 22px 0 260px!important;padding:24px 0 38px!important}
+#predictionpanel{padding:22px!important;background:linear-gradient(155deg,#111f32,#0b1524)!important;border:1px solid #293f5b!important;border-radius:20px!important;box-shadow:0 16px 38px #0003!important}
+#predictionpanel>h2:first-child{font-size:27px;letter-spacing:-.7px;margin:0 0 5px}
+#predictionpanel>h2:first-child:before{content:'JOHN’S MARKET RESEARCH';display:block;color:#8fb8e8;font-size:10px;letter-spacing:1.4px;margin-bottom:9px}
+#predictionpanel>p:first-of-type{max-width:760px;color:#a9bbd2;font-size:13px;line-height:1.6;margin:0 0 20px}
+#predictionpanel>.decision{padding:18px;border:1px solid #2a4564;border-radius:15px;background:linear-gradient(145deg,#142842,#0b1728)}
+#predictionpanel>.decision:first-of-type{display:grid;grid-template-columns:minmax(160px,1fr) auto minmax(110px,150px);align-items:center;gap:12px}
+#predictionpanel>.decision:first-of-type .toolbar{grid-column:1/-1;margin:0;display:flex;align-items:center;gap:10px}
+#predictionpanel>.decision:first-of-type .toolbar label{color:#b5c5da;font-size:12px}
+#predictionpanel>.decision:first-of-type .toolbar select{min-width:120px;background:#0a1627;border-color:#395674}
+#predictionPageStatus{margin:0!important;color:#9fb2ca;font-size:11px;line-height:1.5}
+#generatePredictionNow{grid-column:3;grid-row:2;background:linear-gradient(120deg,#167d65,#12604f)!important;border:1px solid #37b98e!important;color:#f2fff9;font-weight:800;padding:11px 14px!important;white-space:nowrap}
+#generatePredictionNow:hover{background:#18866c!important;border-color:#65e0b7!important}
+#predictionpanel>.decision:nth-of-type(2){margin-top:14px!important;border-color:#2b4563}
+#predictionpanel>.decision:nth-of-type(2)>h2{font-size:19px;margin:0 0 14px!important}
+#predictionpanel>.decision:nth-of-type(2) .metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#predictionpanel>.decision:nth-of-type(2) .metric{padding:15px;border-radius:13px;background:linear-gradient(145deg,#142842,#0b1728);border:1px solid #2b4563;min-width:0}
+#predictionpanel>.decision:nth-of-type(2) .metric:nth-child(1){border-top:2px solid #7bb7ff}
+#predictionpanel>.decision:nth-of-type(2) .metric:nth-child(2){border-top:2px solid #37d5a0}
+#predictionpanel>.decision:nth-of-type(2) .metric:nth-child(3){border-top:2px solid #e9bd69}
+#predictionpanel>.decision:nth-of-type(2) .metric span{font-size:10px;font-weight:800;letter-spacing:.7px}
+#predictionpanel>.decision:nth-of-type(2) .metric b{font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere}
+#predictionpanel>.decision:nth-of-type(2) .metric small{font-size:11px;line-height:1.5}
+#forwardDisclaimer{padding:12px 14px;border-left:3px solid #e7b85f;border-radius:8px;background:#201d17;color:#d6c59e;font-size:11px;line-height:1.55}
+#predictionPageHistory{display:grid;gap:10px}
+#predictionPageHistory .prediction-card{margin:0;padding:15px;border-radius:13px;background:#0c192a;border:1px solid #2a405e;box-shadow:none}
+@media(max-width:1100px){#predictionpanel>.decision:first-of-type{grid-template-columns:1fr auto}#predictionpanel>.decision:first-of-type .toolbar{grid-column:1/-1}#predictionPageStatus{grid-column:1}#generatePredictionNow{grid-column:2;grid-row:2}#predictionpanel>.decision:nth-of-type(2) .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){#predictionPage{margin:12px!important;padding:0 12px 25px!important}#predictionpanel{padding:15px!important}#predictionpanel>.decision:first-of-type{grid-template-columns:1fr}#predictionPageStatus,#generatePredictionNow{grid-column:1;grid-row:auto}#generatePredictionNow{width:100%}#predictionpanel>.decision:nth-of-type(2) .metrics{grid-template-columns:1fr 1fr}}
+@media(max-width:440px){#predictionpanel>.decision:nth-of-type(2) .metrics{grid-template-columns:1fr}#predictionpanel>h2:first-child{font-size:24px}}
 </style></head>
 <body>
 <aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>A market study that updates using public exchange data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
