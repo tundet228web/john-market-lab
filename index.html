@@ -1361,10 +1361,9 @@ function backgroundLiveJourneySnapshot(tf){
  // Accepted occupancy is always bounded by this journey's fixed capacity.
  const acceptedLive=j&&cap>0?Math.min(Math.max(0,aligned),Math.max(0,cap-base)):0;
  const bag=j&&cap>0?Math.min(cap,base+acceptedLive):base;
- const overflow=Math.max(Math.max(0,Number(j?.unaccountedFlowNotional)||0),Math.max(0,storedDelivery-cap))+Math.max(0,(fresh?aligned:0)-acceptedLive);
+ const overflow=Math.max(0,Number(bg.totalOverflowNotional)||0)+Math.max(Math.max(0,Number(j?.unaccountedFlowNotional)||0),Math.max(0,storedDelivery-cap))+Math.max(0,(fresh?aligned:0)-acceptedLive);
  const lastOutcome=bg.lastBagOutcome||null;
- const returned=Math.max(0,Number(j?.returnedUnsoldNotional)||0,
-   lastOutcome?.outcome==="returned_unsold"?Number(lastOutcome.amount)||0:0);
+ const returned=Math.max(0,Number(bg.totalReturnedUnsoldNotional)||0,Number(j?.returnedUnsoldNotional)||0);
  // Provisional next-bag collection from the currently forming candle. The
  // worker's saved raw amount contains completed candles only, so add this
  // forming candle estimate for display without writing it back to storage.
