@@ -243,12 +243,20 @@ function syncDashboardSummary(){
  const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
  // Prefer the server's selected-timeframe background journey for the summary.
  // This prevents a stale local-trade panel from showing 0% beside a populated bag.
- const j=state.backgroundJohn?.journey,cap=Number(j?.capacity)||0,bag=Number(j?.bag??j?.occupancy)||0;
+ const j=state.backgroundJohn?.journey,cap=Number(j?.capacity)||0;
+ const live=state.backgroundLiveCandles?.[$("interval").value];
+ const liveFresh=live&&!live.closed&&Date.now()-Number(live.receivedAt||0)<90000;
+ const q=liveFresh?Math.max(0,Number(live.quoteVolume)||0):0;
+ const buy=liveFresh?clamp(Number(live.takerBuyQuoteVolume)||0,0,q):0;
+ const prev=Number(state.backgroundJohn?.lastClose)||Number(j?.startPrice)||Number(live?.c)||0;
+ const liveWith=liveFresh&&(Number(j?.direction)===1?Number(live.c)>=prev:Number(live.c)<=prev);
+ const opposing=Number(j?.direction)===1?q-buy:buy;
+ const bag=Math.min(cap,Math.max(0,Number(j?.bag??j?.occupancy)||0)+(liveWith?opposing:0));
  if(j&&cap>0){
   const pct=Math.max(0,Math.min(100,bag/cap*100));
   const progress=$("homeProgress"),detail=$("homeProgressDetail");
   if(progress)progress.textContent=pct.toFixed(1)+"%";
-  if(detail)detail.textContent=fmtUSD(bag)+" occupied · "+fmtUSD(Math.max(0,cap-bag))+" remaining · "+$("interval").value+" completed-candle state";
+  if(detail)detail.textContent=fmtUSD(bag)+(liveFresh?" live estimate":" occupied")+" · "+fmtUSD(Math.max(0,cap-bag))+" remaining · "+$("interval").value+(liveFresh?" forming candle":" completed-candle state");
   const detailProgress=$("journeyprogress"),detailText=$("journeydetail");
   if(detailProgress)detailProgress.textContent=pct.toFixed(1)+"%";
   if(detailText)detailText.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+fmtUSD(Math.max(0,cap-bag))+" remaining";
