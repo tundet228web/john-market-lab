@@ -1337,13 +1337,16 @@ function renderAllTimeframePost100(){
   const snap=backgroundLiveJourneySnapshot(tf),{bg,j,nb,fresh:freshLive,cap,bag,delivery}=snap;
   const nextBagActual=nb?Math.max(0,Number(nb.raw??nb.occupancy)||0):0;
   const nextBagTarget=nb?Math.min(Math.max(0,Number(nb.capacity)||0),snap.nextBagProjected):0;
-  const nextBagShown=nb?smoothBackgroundBagValue(sym+"|"+tf,nextBagTarget,tf):0;
+  // A live target changes on every market update. Re-starting a long easing
+  // animation each second makes the displayed value appear frozen.
+  // Show the current provisional estimate directly on every timeframe.
+  const nextBagShown=nb?nextBagTarget:0;
   const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+(freshLive?"% live estimate":"% current journey")):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
   const dest=j?.destinationReached?"Reached":j?"Pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?snap.remaining:0;
   const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+(snap.nextBagLive>0?" live estimate":" collected")+" / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
-  const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(freshLive?"LIVE FORMING CANDLE · provisional only — ":"")+(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
+  const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(freshLive?"LIVE FORMING CANDLE · provisional only — ":"")+(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":(j&&!j.completed&&Number(j.capacity)>0&&Number(j.occupancy)<Number(j.capacity)*.999?"NEXT BAG QUEUED · WAITING FOR CURRENT BAG TO FILL":"COLLECTING · REVERSAL NOT CONFIRMED")):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
   const tr=document.createElement("tr");
   for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
    const td=document.createElement("td");td.textContent=v;td.style.padding="8px";td.style.borderTop="1px solid #263852";tr.appendChild(td);
