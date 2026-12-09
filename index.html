@@ -150,7 +150,7 @@ main#dashboardPage{margin-left:238px}
   <div class="metric"><span>Modelled deliveries</span><b id="deliverytotal">—</b><small>Opposing flow while moving toward destination</small></div>
   <div class="metric"><span>Modelled returns</span><b id="returntotal">—</b><small>Partial return estimate while moving away</small></div>
   <div class="metric"><span id="capacitylabel">Destination market capacity</span><b id="capacity">—</b><small id="depthstatus">Capacity is calculated and locked when John departs.</small></div>
-  <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small>Locked capacity minus current bag occupancy</small></div>
+  <div class="metric"><span>Remaining bag capacity</span><b id="remainingcapacity">—</b><small id="remainingcapacitydetail">Locked capacity minus current bag occupancy</small></div>
   <div class="metric"><span>John is heading to</span><b id="destinationmarket">—</b><small id="destinationdetail">Waiting for journey direction</small></div>
   <div class="metric"><span>Journey capacity processed</span><b id="journeyprogress">—</b><span id="journeydetail">Waiting for John to start</span></div>
   <div class="metric"><span>Estimated time to destination</span><b id="journeyeta">—</b><small id="journeyetadetail">Estimate based on recent completed candles.</small></div>
@@ -236,7 +236,7 @@ const johnDetailsHost=$("johnDetailsContent");
 if(johnDetailsHost){const detailPanel=document.querySelector("#dashboardPage aside.panel");if(detailPanel)johnDetailsHost.appendChild(detailPanel);}
 function syncDashboardSummary(){
  const copy=(source,target)=>{const a=$(source),b=$(target);if(a&&b)b.textContent=a.textContent;};
- copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("capacity","homeCapacity");copy("depthstatus","homeCapacityDetail");copy("remainingcapacity","homeRemainingBag");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
+ copy("bag","homeBag");copy("bagdetail","homeBagDetail");copy("destinationmarket","homeDestination");copy("destinationdetail","homeJourney");copy("capacity","homeCapacity");copy("depthstatus","homeCapacityDetail");copy("remainingcapacity","homeRemainingBag");copy("remainingcapacitydetail","homeRemainingBagDetail");copy("journeyprogress","homeProgress");copy("journeydetail","homeProgressDetail");copy("nextbagoccupancy","homeNextBag");copy("nextbagorigin","homeNextBagDetail");
  const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
 }
 const STORAGE_KEY="johnMarketLab:markets:v1";
@@ -753,11 +753,12 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("reason").textContent=assessment&&assessment.ready
   ?"Market evidence is available, but John has not started a journey. The model also needs visible opposing CEX depth before locking a new bag capacity. Current reading: "+(assessment.direction===1?"buyers":assessment.direction===-1?"sellers":"mixed")+"."
   :"Waiting for enough completed candles, live trades and visible order-book depth. No journey or reversal is being assumed.";
- $("bag").textContent=fmt(state.bag);
+ $("bag").textContent=fmtUSD(state.bag);
  $("bagorigin").textContent="Bag source: no active journey";
- $("bagdetail").textContent="A new bag will be created only after direction and capacity are supported.";
+ $("bagdetail").textContent=fmtUSD(state.bag)+" occupied · "+fmtUSD(state.capacity)+" total capacity";
  $("capacity").textContent=fmtUSD(state.capacity);
  $("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
+ $("remainingcapacitydetail").textContent=fmtUSD(Math.max(0,state.capacity-state.bag))+" remaining";
  $("capacitylabel").textContent="Journey capacity (locked)";
  $("depthstatus").textContent=state.globalSnapshotsReady?"Visible depth received · waiting for a supported journey direction":"Waiting for supported CEX order-book depth";
  $("collectiontotal").textContent=fmtUSD(state.rawBag);
@@ -976,7 +977,7 @@ function evaluate(){
  $("capacitylabel").textContent="Journey capacity (locked)";
  const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.deliveryNotional/state.capacity*100):0)+"%";
- $("bagorigin").textContent="Fixed bag capacity · "+(j.direction===1?"demand-to-supply":"supply-to-demand")+" journey";$("bagdetail").textContent=state.capacity?(state.deliveryNotional/state.capacity*100).toFixed(1)+"% processed / occupied · "+(Math.max(0,state.capacity-state.deliveryNotional)/state.capacity*100).toFixed(1)+"% remaining":"Waiting for visible depth";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
+ $("bagorigin").textContent="Fixed bag capacity · "+(j.direction===1?"demand-to-supply":"supply-to-demand")+" journey";$("bagdetail").textContent=state.capacity?fmtUSD(state.bag)+" occupied of "+fmtUSD(state.capacity)+" · "+(state.deliveryNotional/state.capacity*100).toFixed(1)+"% processed":"Waiting for visible depth";$("remainingcapacitydetail").textContent=state.capacity?fmtUSD(Math.max(0,state.capacity-state.bag))+" remaining · "+(Math.max(0,state.capacity-state.bag)/state.capacity*100).toFixed(1)+"%":"Waiting for capacity";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
  $("destinationmarket").textContent=j.direction===1?"SELLERS MARKET":"BUYERS MARKET";
  $("destinationdetail").textContent="Heading towards the estimated "+(j.direction===1?"supply":"demand")+" zone at "+fmt(j.targetPrice);
  const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
