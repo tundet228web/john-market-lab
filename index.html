@@ -985,6 +985,18 @@ function evaluate(){
    state.processedTradeIds.add(t.id);
   }
  }
+ if(state.journey&&!state.journey.completed&&!state.nextBag){
+  const nextDirection=-state.journey.direction;
+  const nextRegions=studyPriceRegions(nextDirection,z);
+  const nextCapacity=Math.max(0,adaptiveCapacity(nextDirection,flow()));
+  state.nextBag={direction:nextDirection,capacity:nextCapacity,remainingEstimate:nextCapacity,
+   occupancy:0,raw:0,remaining:nextCapacity,startedAt:Number(state.journey.startedAt)||Date.now(),
+   collectionZone:state.journey.nextCollectionZone||nextRegions?.entry||null,
+   targetPrice:state.journey.nextTargetPrice||(nextDirection===1?z.s:z.d),
+   contributions:[],reversalConfirmed:false,capacityLockedAtStart:true,
+   status:"COLLECTING · FIXED CAPACITY",source:"live_aggregate_trade"};
+  state.nextBagTradeIds=new Set();
+ }
  if(state.nextBag){
   const nb=state.nextBag;
   // Capacity is estimated once when the journey begins; only contents change.
