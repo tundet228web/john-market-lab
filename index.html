@@ -844,8 +844,9 @@ function renderNextBagActivity(nb){
   const detail=document.createElement("div");
   detail.className="muted";
   const capacityDestination=estimateCapacityDestination(Number(nb.direction)||1,capacity);
+  const structureTarget=Number(nb.targetPrice)||0;
   const destinationLine=document.createElement("div");destinationLine.style.cssText="margin-top:8px;font-weight:800;font-size:1.02em";
-  destinationLine.textContent="NEXT COIN PRICE DESTINATION FROM FULL BAG CAPACITY: "+(capacityDestination?.price?fmt(capacityDestination.price)+" · matched against visible depth":"not yet calculable · visible order-book depth does not cover the full bag");
+  destinationLine.textContent="MODEL PRICE DESTINATION FOR THIS BAG: "+(structureTarget>0?fmt(structureTarget)+" · "+(Number(nb.direction)===1?"upward / buyer-side":"downward / seller-side"):"waiting for this timeframe's price-structure target");
   host.appendChild(destinationLine);
   const required=Math.max(0,capacity),available=Math.max(0,Number(capacityDestination?.available)||0);
   const coverage=required>0?Math.min(100,available/required*100):0;
@@ -857,7 +858,7 @@ function renderNextBagActivity(nb){
    shortfall.textContent=available>0?"Missing depth: "+fmtUSD(Math.max(0,required-available))+". John will not invent a destination beyond the visible book.":"No eligible opposing-side book levels are available yet. Check the Depth, Bybit and OKX feed statuses.";
    host.appendChild(shortfall);
   }
-  detail.textContent="The destination is only displayed when the visible opposing order-book levels contain enough notional to cover the entire bag. It is a snapshot-based educational estimate, not a forecast or guaranteed future price. Hidden orders and liquidity outside these feeds are not included.";
+  detail.textContent="The displayed price is this timeframe's structure-based destination, while the depth figures show how much live visible liquidity is available against the bag capacity. Bag capacity is an estimated volume measure; it does not by itself guarantee that price will reach this level. This is an educational market-flow model, not a forecast or execution record.";
   host.appendChild(detail);
  }
  if(nb?.isCurrentJourney){
@@ -1189,7 +1190,7 @@ function evaluate(){
  if(occLabel)occLabel.textContent=displayNb?.isCurrentJourney?"How much is in John's current bag":"Next bag collection / total capacity";
  if(capLabel)capLabel.textContent=displayNb?.isCurrentJourney?"Current bag capacity":"Next bag: total size";
  $("nextbagoccupancy").textContent=displayNb?(displayNb.isCurrentJourney?fmtUSD(displayNb.occupancy)+" / "+fmtUSD(displayNb.capacity):fmtUSD(displayNb.occupancy)+" / "+(Number(displayNb.capacity)>0?fmtUSD(displayNb.capacity):"capacity pending")):"—";
- const capacityDestination=displayNb&&!displayNb.isCurrentJourney?estimateCapacityDestination(displayNb.direction,displayNb.capacity):null; $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"MAIN BAG · "+(displayNb.direction===1?"UPWARD":"DOWNWARD")+" JOURNEY · destination "+(capacityDestination?.price?fmt(capacityDestination.price):"recalculating from promoted bag capacity"):(displayNb.direction===1?"COLLECTING BUY ORDERS":"COLLECTING SELL ORDERS")+(displayNb.collectionZone?" in collection zone "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection zone not established")+" · NEXT COIN PRICE DESTINATION FROM FULL BAG CAPACITY: "+(capacityDestination?.price?fmt(capacityDestination.price)+(capacityDestination.projected?" (projected estimate)":" (visible depth matched)"):"waiting for sufficient live order-book depth")):"Waiting for John to finish the previous journey";
+ const capacityDestination=displayNb&&!displayNb.isCurrentJourney?estimateCapacityDestination(displayNb.direction,displayNb.capacity):null; $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"MAIN BAG · "+(displayNb.direction===1?"UPWARD":"DOWNWARD")+" JOURNEY · destination "+(Number(displayNb.targetPrice)>0?fmt(displayNb.targetPrice):"waiting for chart structure"):(displayNb.direction===1?"COLLECTING BUY ORDERS":"COLLECTING SELL ORDERS")+(displayNb.collectionZone?" in collection zone "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection zone not established")+" · MODEL PRICE DESTINATION: "+(Number(displayNb.targetPrice)>0?fmt(displayNb.targetPrice):"waiting for this timeframe's structure target")):"Waiting for John to finish the previous journey";
  $("nextbagcapacity").textContent=displayNb&&displayNb.capacity>0?fmtUSD(displayNb.capacity):"Waiting for an estimate of the total bag size";
  $("nextbagremaining").textContent=displayNb?.isCurrentJourney?fmtUSD(displayNb.remaining)+" remaining · "+(displayNb.capacity>0?(displayNb.occupancy/displayNb.capacity*100).toFixed(1):"0.0")+"% occupied":displayNb&&displayNb.status==="100% · REVERSAL CONFIRMED"?"John confirmed the change. The new journey starts with an empty bag.":displayNb&&displayNb.capacity>0?fmtUSD(Math.max(0,displayNb.capacity-displayNb.occupancy))+" remaining · "+(Math.min(100,Math.max(0,displayNb.occupancy)/displayNb.capacity*100)).toFixed(1)+"% collected · fixed bag size":"Waiting for a fixed bag size estimate";
  $("nextbagbar").style.width=displayNb&&displayNb.capacity>0?(displayNb.isCurrentJourney?Math.min(100,displayNb.occupancy/displayNb.capacity*100)+"%":displayNb.status==="100% · REVERSAL CONFIRMED"?"100%":Math.min(99.5,displayNb.occupancy/displayNb.capacity*100)+"%"):"0%";
@@ -1351,7 +1352,8 @@ function renderAllTimeframePost100(){
   // Show the current provisional estimate directly on every timeframe.
   const nextBagShown=nb?nextBagTarget:0;
   const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+(freshLive?"% live estimate":"% current journey")):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
-  const dest=j?.destinationReached?"Reached":j?"Pending":"—";
+  const destinationPrice=Number(nb?.targetPrice)||Number(j?.targetPrice)||0;
+  const dest=destinationPrice>0?fmt(destinationPrice)+(j?.destinationReached?" · reached":" · structure target"):j?.destinationReached?"Reached":j?"Target pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?snap.remaining:0;
   const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+(snap.nextBagLive>0?" live estimate":" collected")+" / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
