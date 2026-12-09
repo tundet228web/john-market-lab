@@ -252,6 +252,15 @@ function syncDashboardSummary(){
   if(nextDetail)nextDetail.textContent=(snap.nextBagLive>0?"LIVE FORMING-CANDLE ESTIMATE · ":"")+ (snap.nb.direction===1?"BUY":"SELL")+" collection zone "+(snap.nb.collectionZone?fmt(snap.nb.collectionZone.low)+"–"+fmt(snap.nb.collectionZone.high):"not established");
  }
  if(j&&cap>0){
+  // Keep every headline bag metric on the same live snapshot. Previously only
+  // "target processed" used the provisional candle estimate while current bag
+  // and space-left were copied from stale completed-candle detail fields.
+  const homeBag=$("homeBag"),homeBagDetail=$("homeBagDetail"),homeRemaining=$("homeRemainingBag"),homeRemainingDetail=$("homeRemainingBagDetail"),homeBar=$("homeBagBar");
+  if(homeBag)homeBag.textContent=fmtUSD(bag);
+  if(homeBagDetail)homeBagDetail.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+pct.toFixed(1)+"% "+(liveFresh?"live estimate":"completed-candle state");
+  if(homeRemaining)homeRemaining.textContent=fmtUSD(remaining);
+  if(homeRemainingDetail)homeRemainingDetail.textContent=fmtUSD(remaining)+" remaining · "+(cap>0?(100-pct).toFixed(1):"0")+"%";
+  if(homeBar)homeBar.style.width=pct.toFixed(2)+"%";
   const progress=$("homeProgress"),detail=$("homeProgressDetail");
   if(progress)progress.textContent=pct.toFixed(1)+"%";
   if(detail)detail.textContent=fmtUSD(bag)+(liveFresh?" live estimate":" occupied")+" · "+fmtUSD(remaining)+" remaining · "+$("interval").value+(liveFresh?" forming candle":" completed-candle state");
