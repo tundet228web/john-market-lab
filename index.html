@@ -282,8 +282,8 @@ function syncDashboardSummary(){
   const homeDestination=$("homeDestination"),homeJourney=$("homeJourney");
   if(homeCapacity)homeCapacity.textContent=fmtUSD(cap);
   if(homeCapacityDetail)homeCapacityDetail.textContent=(j.direction===1?"BUY":"SELL")+" journey · fixed bag capacity";
-  if(homeDestination)homeDestination.textContent=Number(j.targetPrice)>0?fmt(Number(j.targetPrice)):"Target pending";
-  if(homeJourney)homeJourney.textContent=(j.direction===1?"BUY":"SELL")+" destination · "+(j.status||"journey active");
+  if(homeDestination)homeDestination.textContent=j.direction===1?"Sellers’ Market":"Buyers’ Market";
+  if(homeJourney)homeJourney.textContent=(j.direction===1?"Target price "+(Number(j.targetPrice)>0?fmt(Number(j.targetPrice)):"pending"):"Target price "+(Number(j.targetPrice)>0?fmt(Number(j.targetPrice)):"pending"))+" · "+(j.status||"journey active");
   if(homeBag)homeBag.textContent=fmtUSD(bag);
   if(homeBagDetail)homeBagDetail.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+pct.toFixed(1)+"% "+(liveFresh?"live estimate":"completed-candle state");
   if(homeRemaining)homeRemaining.textContent=fmtUSD(remaining);
@@ -968,7 +968,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  if(showBackground&&bgJourney&&bgCapacity>0&&!waitingForNextBag){
   const pct=clamp(bgBag/bgCapacity*100,0,100);
   const remaining=Math.max(0,bgCapacity-bgBag);
-  const direction=Number(bgJourney.direction)===1?"Sell area":"Buy area";
+  const direction=Number(bgJourney.direction)===1?"Sellers’ Market":"Buyers’ Market";
   $("destinationmarket").textContent=direction;
   const bgObs=Array.isArray(bgJourney.destinationLiquidityObservations)?bgJourney.destinationLiquidityObservations.at(-1):null;
   $("destinationdetail").textContent="Server swing estimate · target "+(Number(bgJourney.targetPrice)>0?fmt(Number(bgJourney.targetPrice)):"not yet set")+(bgJourney.destinationReached&&Number(bgJourney.occupancy)<Number(bgJourney.capacity)*.999?" · TARGET TOUCHED BEFORE BAG FULL":"")+(bgObs?" · "+(bgObs.event==="WICK_SWEEP_OF_TARGET_REGION"?"LIQUIDITY SWEEP OBSERVED":"PRICE ACCEPTED BEYOND TARGET")+" · "+new Date(bgObs.at).toLocaleString()+" · candle activity "+fmtUSD(bgObs.candleQuoteVolume):"");
@@ -1242,9 +1242,9 @@ function evaluate(){
  const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for exchange buy and sell order data";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.deliveryNotional/state.capacity*100):0)+"%";
  $("bagorigin").textContent="Fixed bag capacity · "+(j.direction===1?"demand-to-supply":"supply-to-demand")+" journey";$("bagdetail").textContent=state.capacity?fmtUSD(state.bag)+" occupied of "+fmtUSD(state.capacity)+" · "+(state.deliveryNotional/state.capacity*100).toFixed(1)+"% processed":"Waiting for visible depth";$("remainingcapacitydetail").textContent=state.capacity?fmtUSD(Math.max(0,state.capacity-state.bag))+" remaining · "+(Math.max(0,state.capacity-state.bag)/state.capacity*100).toFixed(1)+"%":"Waiting for capacity";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
- $("destinationmarket").textContent=j.direction===1?"Sell area":"Buy area";
+ $("destinationmarket").textContent=j.direction===1?"Sellers’ Market":"Buyers’ Market";
  const localObs=Array.isArray(j.destinationLiquidityObservations)?j.destinationLiquidityObservations.at(-1):null;
- $("destinationdetail").textContent="John is moving toward the estimated "+(j.direction===1?"supply":"demand")+" area near "+fmt(j.targetPrice)+(j.destinationReached&&capacityProgress<.999?" · TARGET TOUCHED BEFORE BAG FULL":"")+(localObs?" · "+(localObs.event==="WICK_SWEEP_OF_TARGET_REGION"?"LIQUIDITY SWEEP OBSERVED":"PRICE ACCEPTED BEYOND TARGET")+" · candle activity "+fmtUSD(localObs.candleQuoteVolume):"");
+ $("destinationdetail").textContent="John is heading to the estimated "+(j.direction===1?"seller":"buyer")+" market near "+fmt(j.targetPrice)+(j.destinationReached&&capacityProgress<.999?" · TARGET TOUCHED BEFORE BAG FULL":"")+(localObs?" · "+(localObs.event==="WICK_SWEEP_OF_TARGET_REGION"?"LIQUIDITY SWEEP OBSERVED":"PRICE ACCEPTED BEYOND TARGET")+" · candle activity "+fmtUSD(localObs.candleQuoteVolume):"");
  const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
  $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
  $("journeydetail").textContent="Journey progress "+(capacityProgress*100).toFixed(1)+"% · distance to target "+(progress.distance*100).toFixed(1)+"%";
@@ -1262,7 +1262,7 @@ function evaluate(){
   $("remainingcapacity").textContent=fmtUSD(currentRemaining);
   $("remainingcapacitydetail").textContent=fmtUSD(currentRemaining)+" remaining · "+(currentCapacity>0?(currentRemaining/currentCapacity*100).toFixed(1):"0.0")+"%";
   $("bagbar").style.width=currentProgress+"%";
-  $("destinationmarket").textContent=bgCurrent.direction===1?"Sell area":"Buy area";
+  $("destinationmarket").textContent=bgCurrent.direction===1?"Sellers’ Market":"Buyers’ Market";
   $("destinationdetail").textContent="John's promoted journey · destination "+(Number(bgCurrent.targetPrice)>0?fmt(Number(bgCurrent.targetPrice)):"recalculating");
   $("journeyprogress").textContent=currentProgress.toFixed(1)+"%";
   $("journeydetail").textContent="Current promoted bag progress · "+currentProgress.toFixed(1)+"%";
