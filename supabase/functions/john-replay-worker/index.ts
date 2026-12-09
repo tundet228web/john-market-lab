@@ -166,24 +166,26 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     j.status=j.destinationReached&&!full?"DESTINATION · INVENTORY REMAINING":
       full&&j.destinationReached?"JOURNEY COMPLETE · DESTINATION REACHED":
       full&&j.reversalConfirmed?"JOURNEY COMPLETE · REVERSAL CONFIRMED":
-      full?"BAG FULL · WAITING FOR DESTINATION OR CONFIRMED REVERSAL":"PROCESSING BAG";
+      full?"BAG FULL · NEXT BAG COLLECTION ACTIVE":"PROCESSING BAG";
+    // Start observing the next bag as soon as the current capacity is filled.
+    // Keep the full current bag frozen until its destination or reversal confirms.
+    if(full&&!bg.nextBag) {
+      const nextDirection=-j.direction;
+      const nextCapacity=estimateCapacity(history,nextDirection);
+      const collectionZone=backgroundEntryZone(history,nextDirection);
+      bg.nextBag={direction:nextDirection,capacity:nextCapacity,remainingEstimate:nextCapacity,raw:0,occupancy:0,remaining:nextCapacity,
+        startedAt:closeMs,collectionZone,targetPrice:nextDirection===1?zones.supply:zones.demand,
+        contributions:[],reversalConfirmed:false,capacityLockedAtStart:true,
+        status:collectionZone?"COLLECTING · FIXED CAPACITY":"WAITING FOR COLLECTION ZONE",
+        source:"background_candle_proxy"};
+    }
     if(full&&(j.destinationReached||j.reversalConfirmed)) {
       j.completed=true;
       j.completionReason=j.destinationReached?"destination_reached":"confirmed_market_reversal";
-      if(!bg.nextBag) {
-        const nextDirection=-j.direction;
-        const nextCapacity=estimateCapacity(history,nextDirection);
-        const collectionZone=backgroundEntryZone(history,nextDirection);
-        bg.nextBag={direction:nextDirection,capacity:nextCapacity,remainingEstimate:nextCapacity,raw:0,occupancy:0,remaining:nextCapacity,
-          startedAt:closeMs,collectionZone,targetPrice:nextDirection===1?zones.supply:zones.demand,
-          contributions:[],reversalConfirmed:false,capacityLockedAtStart:true,
-          status:collectionZone?"COLLECTING · FIXED CAPACITY":"WAITING FOR COLLECTION ZONE",
-          source:"background_candle_proxy"};
-      }
       bg.events=(bg.events||[]).concat([{type:"journey_completed",at:candle.closeTime,reason:j.completionReason,source:"candle_proxy"}]).slice(-100);
     }
   }
-  if(bg.nextBag&&(j?.completed||!j)&&closeMs>=Number(bg.nextBag.startedAt||0)) {
+  if(bg.nextBag&&(!j||j.completed||(Number(j.capacity)>0&&Number(j.occupancy)>=Number(j.capacity)*.999))&&closeMs>=Number(bg.nextBag.startedAt||0)) {
     const nb=bg.nextBag,quote=Math.max(0,Number(candle.quoteVolume)||0);
     const buy=clamp(Number(candle.takerBuyQuote)||0,0,quote);
     const aligned=nb.direction===1?buy:quote-buy;
@@ -207,7 +209,7 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     const reversal=reversalStructure(history,nb.direction)&&nb.raw>0;
     nb.reversalConfirmed=!!nb.reversalConfirmed||!!reversal;
     nb.status=!zone?"WAITING FOR COLLECTION ZONE":reversal?"REVERSAL CONFIRMED · FINALIZING BAG":"COLLECTING · CAPACITY GROWS UNTIL REVERSAL";
-    if(reversal&&zones&&bg.journey?.completed) {
+    if(nb.reversalConfirmed&&zones&&bg.journey?.completed) {
       const capacity=Number(nb.raw)||0;
       nb.capacity=capacity;nb.occupancy=capacity;nb.remaining=0;
       nb.reversalConfirmedAt=candle.closeTime;
