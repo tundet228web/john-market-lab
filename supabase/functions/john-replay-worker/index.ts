@@ -79,6 +79,65 @@ function backgroundEntryZone(candles,direction) {
   const supply={low:highs[Math.min(highs.length-1,Math.floor(highs.length*.75))],high:highs[highs.length-1]};
   return direction===1?demand:supply;
 }
+function seedJourneyFromSwing(candles) {
+  if(!candles||candles.length<14)return null;
+  const direction=candleDirection(candles);
+  if(!direction)return null;
+  const zone=backgroundEntryZone(candles,direction);
+  if(!zone)return null;
+  // Find the most recent base candle that touched the strong zone before
+  // the latest 12-candle directional swing, then include its base cluster.
+  const searchEnd=Math.max(0,candles.length-12);
+  let touch=-1;
+  for(let i=0;i<searchEnd;i++){
+    const c=candles[i];
+    const overlaps=direction===1
+      ? c.low<=Number(zone.high)&&c.high>=Number(zone.low)
+      : c.high>=Number(zone.low)&&c.low<=Number(zone.high);
+    if(overlaps)touch=i;
+  }
+  if(touch<0)touch=0;
+  let start=touch;
+  while(start>0){
+    const c=candles[start-1];
+    const overlaps=direction===1
+      ? c.low<=Number(zone.high)&&c.high>=Number(zone.low)
+      : c.high>=Number(zone.low)&&c.low<=Number(zone.high);
+    if(!overlaps)break;
+    start--;
+  }
+  const swing=candles.slice(start);
+  let accumulated=0,previous=null,rawAccumulated=0;
+  for(const c of swing){
+    const quote=Math.max(0,Number(c.quoteVolume)||0);
+    const aligned=directionalNotional(c,direction);
+    const opposing=Math.max(0,quote-aligned);
+    rawAccumulated+=aligned;
+    const movedToward=previous==null||(direction===1?c.close>=previous:c.close<=previous);
+    if(movedToward)accumulated+=opposing;
+    previous=c.close;
+  }
+  const additionalCapacity=estimateCapacity(swing,direction)||estimateCapacity(candles,direction);
+  if(!(additionalCapacity>0))return null;
+  const startingOccupancy=Math.max(0,accumulated);
+  const capacity=startingOccupancy+additionalCapacity;
+  return {
+    direction,capacity,bag:startingOccupancy,rawBag:rawAccumulated,
+    deliveryNotional:startingOccupancy,returnNotional:0,
+    startPrice:swing[0].open,targetPrice:direction===1?Math.max(...candles.slice(-40).map(c=>c.high)):Math.min(...candles.slice(-40).map(c=>c.low)),
+    startedAt:Date.parse(swing[0].openTime),swingStartTime:swing[0].openTime,
+    strongZone:zone,strongZoneStartIndex:start,swingAccumulated:startingOccupancy,
+    additionalSwingCapacity,capacityReachedAt:null,completed:false,
+    destinationReached:false,reversalConfirmed:false,
+    status:"ACTIVE SWING · SEEDED FROM STRONG ZONE",
+    source:"background_candle_proxy",occupancy:startingOccupancy,
+    remaining:additionalCapacity,occupancyHistory:[{
+      at:candles.at(-1).closeTime,occupancy:startingOccupancy,capacity,
+      increment:startingOccupancy,percent:capacity>0?startingOccupancy/capacity*100:0,
+      source:"strong_zone_swing_seed"
+    }],promotedFromNextBag:false
+  };
+}
 function addCappedDelivery(j,amount,at) {
   const capacity=Math.max(0,Number(j.capacity)||0);
   const stored=Math.max(0,Number(j.deliveryNotional)||0);
@@ -210,15 +269,27 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     nb.reversalConfirmed=!!nb.reversalConfirmed||!!reversal;
     nb.status=!zone?"WAITING FOR COLLECTION ZONE":reversal?"REVERSAL CONFIRMED · FINALIZING BAG":"COLLECTING · CAPACITY GROWS UNTIL REVERSAL";
     if(nb.reversalConfirmed&&zones&&bg.journey?.completed) {
-      const capacity=Number(nb.raw)||0;
-      nb.capacity=capacity;nb.occupancy=capacity;nb.remaining=0;
+      const accumulated=Number(nb.raw)||0;
+      const additionalCapacity=estimateCapacity(history,nb.direction);
+      const capacity=accumulated+Math.max(0,additionalCapacity);
+      nb.accumulatedAtReversal=accumulated;
+      nb.additionalSwingCapacity=Math.max(0,additionalCapacity);
+      nb.totalSwingCapacity=capacity;
+      nb.occupancy=accumulated;nb.remaining=Math.max(0,additionalCapacity);
       nb.reversalConfirmedAt=candle.closeTime;
-      bg.journey={direction:nb.direction,capacity,bag:0,rawBag:0,occupancy:0,remaining:capacity,
-        deliveryNotional:0,returnNotional:0,startPrice:candle.close,
+      bg.journey={direction:nb.direction,capacity,bag:accumulated,rawBag:accumulated,
+        occupancy:accumulated,remaining:Math.max(0,additionalCapacity),
+        deliveryNotional:accumulated,returnNotional:0,startPrice:candle.close,
         targetPrice:nb.targetPrice||(nb.direction===1?zones.supply:zones.demand),
-        startedAt:closeMs,capacityReachedAt:null,completed:false,destinationReached:false,
-        occupancyHistory:[],status:"PROCESSING BAG",source:"background_candle_proxy",promotedFromNextBag:true,
-        finalizedCollection:{amount:capacity,at:candle.closeTime,reason:"confirmed_market_reversal",contributions:nb.contributions||[]}};
+        startedAt:closeMs,swingStartTime:nb.collectionZone?.startTime||nb.startedAt,
+        capacityReachedAt:null,completed:false,destinationReached:false,
+        occupancyHistory:[{at:candle.closeTime,occupancy:accumulated,capacity,
+          increment:accumulated,percent:capacity>0?accumulated/capacity*100:0,
+          source:"reversal_zone_accumulation"}],
+        status:"ACTIVE SWING · ACCUMULATED AMOUNT + REMAINING CAPACITY",
+        source:"background_candle_proxy",promotedFromNextBag:true,
+        swingAccumulated:accumulated,additionalSwingCapacity:Math.max(0,additionalCapacity),
+        finalizedCollection:{amount:accumulated,at:candle.closeTime,reason:"confirmed_market_reversal",contributions:nb.contributions||[]}};
       bg.events=(bg.events||[]).concat([{type:"next_bag_promoted",at:candle.closeTime,capacity,reversalConfirmed:true,source:"candle_proxy"}]).slice(-100);
       bg.nextBag=null;
     }
@@ -289,6 +360,25 @@ async function recordBackgroundTimeframes() {
       }
       let newCandles=[];
       const firstInitialization=!bg.replaySeeded;
+      // A user-approved fresh reset is seeded from the active timeframe's own
+      // strong-zone swing. The fetched history is consumed once, not replayed
+      // again as fresh volume after seeding.
+      if(bg.journey?.status==="FRESH BAG · $0 COLLECTED"&&!bg.swingSeedVersion){
+        const seeded=seedJourneyFromSwing(candles);
+        if(seeded){
+          bg.journey=seeded;
+          bg.swingSeedVersion=1;
+          bg.swingSeededAt=new Date().toISOString();
+          bg.lastProcessedOpenTime=candles.at(-1).openTime;
+          bg.lastProcessedCloseTime=candles.at(-1).closeTime;
+          bg.lastClose=candles.at(-1).close;
+          bg.status="ACTIVE SWING · SEEDED FROM STRONG ZONE";
+          newCandles=[];
+        } else {
+          bg.swingSeedPending=true;
+          bg.swingSeedReason="Insufficient candles or no measurable remaining swing capacity";
+        }
+      }
       if(firstInitialization) {
         const first=candles[0];
         bg.lastProcessedOpenTime=first.openTime;
