@@ -139,7 +139,7 @@ main#dashboardPage{margin-left:238px}
 <div id="johnDetailsPage" style="display:none;max-width:1500px;margin:22px auto;padding:0 16px 30px"><div id="johnDetailsContent"><aside class="panel">
  <h2>John — automatic state</h2>
  <div class="metrics">
-  <div class="metric"><span>Background timeframe recorder</span><b id="backgroundrecord">Checking saved candles…</b><small id="backgroundrecorddetail">Server records closed candles for every supported timeframe, whether or not you open it.</small></div>
+  <div class="metric"><span>Background John engine · all 15 timeframes</span><b id="backgroundrecord">Checking saved candles…</b><small id="backgroundrecorddetail">Supabase keeps the candle-based John research engine running for every supported timeframe, even when this page is closed.</small></div>
   <div class="metric"><span>Historical replay · saved research</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Historical candle estimates, separate from live bag occupancy.</small></div>
   <div class="metric"><span>Estimated starting occupancy · historical model</span><b id="baselineoccupancy">Calculating from selected timeframe…</b><small id="baselinedetail">A separate historical estimate. It is not live-collected inventory and does not fill the live bag.</small><div class="bar"><i id="baselinebar"></i></div></div>
   <div class="metric"><span>Historical quote volume</span><b id="replayvolume">—</b><small id="replayvolumeDetail">Waiting for saved replay data.</small></div>
@@ -251,11 +251,11 @@ let demandOrderBlockLevels=null;
 let supplyOrderBlockLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,backgroundRecorder:null,backgroundTimeframeRows:{},backgroundRowsSymbol:null,backgroundStatesFetchedAt:0,backgroundStatesLoading:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
-function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,inventoryTest:state.inventoryTest,capacityLocked:state.capacityLocked,historicalReplay:state.historicalReplay,backgroundRecorder:state.backgroundRecorder,savedAt:Date.now()};}
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,backgroundRecorder:null,backgroundJohn:null,backgroundTimeframeRows:{},backgroundRowsSymbol:null,backgroundStatesFetchedAt:0,backgroundStatesLoading:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+function marketSnapshot(){return {bag:state.bag,rawBag:state.rawBag,journeyHandled:state.journeyHandled,deliveryNotional:state.deliveryNotional,returnNotional:state.returnNotional,lastProcessedPrice:state.lastProcessedPrice,capacity:state.capacity,bias:state.bias,target:state.target,targetPrice:state.targetPrice,journey:state.journey,nextBag:state.nextBag,inventoryTest:state.inventoryTest,capacityLocked:state.capacityLocked,historicalReplay:state.historicalReplay,backgroundRecorder:state.backgroundRecorder,backgroundJohn:state.backgroundJohn,savedAt:Date.now()};}
 function saveState(){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");if(state.marketKey)store[state.marketKey]=marketSnapshot();store.selectedSymbol=$("symbol").value;store.selectedInterval=$("interval").value;localStorage.setItem(STORAGE_KEY,JSON.stringify(store));}catch(e){console.warn("Could not save journey",e);}}
-function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;state.backgroundRecorder=null;renderBackgroundRecorder();}
-function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.inventoryTest=d.inventoryTest||null;state.historicalReplay=d.historicalReplay||null;state.backgroundRecorder=d.backgroundRecorder||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;renderBackgroundRecorder();}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
+function resetMarketState(){state.bag=0;state.rawBag=0;state.journeyHandled=0;state.deliveryNotional=0;state.returnNotional=0;state.lastProcessedPrice=0;state.capacity=0;state.bias=1;state.target="supply";state.targetPrice=0;state.journey=null;state.nextBag=null;state.nextBagTradeIds=new Set();state.inventoryTest=null;state.capacityLocked=false;state.processedTradeIds=new Set();lastCapacityCalibration=null;state.backgroundRecorder=null;state.backgroundJohn=null;renderBackgroundRecorder();}
+function restoreMarketState(key){try{const store=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}"),d=store[key];resetMarketState();if(!d)return;state.bag=Number(d.bag)||0;state.rawBag=Number(d.rawBag)||0;state.journeyHandled=Number(d.journeyHandled)||0;state.deliveryNotional=Number(d.deliveryNotional)||0;state.returnNotional=Number(d.returnNotional)||0;state.lastProcessedPrice=Number(d.lastProcessedPrice)||0;state.capacity=Number(d.capacity)||0;state.bias=d.bias===-1?-1:1;state.target=d.target||"supply";state.targetPrice=Number(d.targetPrice)||0;state.journey=d.journey||null;state.nextBag=d.nextBag||null;state.inventoryTest=d.inventoryTest||null;state.historicalReplay=d.historicalReplay||null;state.backgroundRecorder=d.backgroundRecorder||null;state.backgroundJohn=d.backgroundJohn||null;state.nextBagTradeIds=new Set();lastCapacityCalibration=state.journey?.capacityCalibration||null;state.capacityLocked=!!d.capacityLocked;renderBackgroundRecorder();}catch(e){console.warn("Could not restore timeframe journey",e);resetMarketState();}}
 async function restoreRemoteMarketState(key,loadId){
  try{
   const parts=key.split("|");if(parts.length!==2)return;
@@ -834,12 +834,15 @@ function renderHistoricalBaseline(){
  if(bar)bar.style.width=clamp(b.percent,0,100)+"%";
 }
 function renderBackgroundRecorder(){
- const r=state.backgroundRecorder;
- if(!r){$("backgroundrecord").textContent="Waiting for server record";$("backgroundrecorddetail").textContent="The background worker records the latest completed candle for each timeframe.";return;}
+ const r=state.backgroundRecorder,bg=state.backgroundJohn;
+ if(!r){$("backgroundrecord").textContent="Waiting for server record";$("backgroundrecorddetail").textContent="The Supabase worker records candles and maintains a separate background John estimate for all supported timeframes.";return;}
  const count=Number(r.recordedCandles)||0;
- $("backgroundrecord").textContent=count.toLocaleString()+" closed candles recorded";
  const last=r.closeTime?new Date(r.closeTime).toLocaleString():"Waiting for first close";
- $("backgroundrecorddetail").textContent="Last completed candle: "+last+" · Source: "+(r.source||"Binance OHLCV")+" · This is candle recording, not live bag occupancy.";
+ const j=bg?.journey,cap=Number(j?.capacity)||0,bag=Number(j?.bag)||0;
+ const bagText=j&&cap>0?" · Background bag "+Math.min(100,bag/cap*100).toFixed(1)+"%":"";
+ const engine=bg?.status||"Initializing background engine";
+ $("backgroundrecord").textContent=count.toLocaleString()+" candles archived · "+engine;
+ $("backgroundrecorddetail").textContent="Latest closed candle: "+last+" · Server check: "+(r.recordedAt?new Date(r.recordedAt).toLocaleTimeString():"—")+bagText+" · OHLCV estimate, separate from live trade/order-book calculations.";
 }
 function renderHistoricalReplay(){
  const r=state.historicalReplay;
@@ -1004,6 +1007,10 @@ async function refreshBackgroundTimeframeStates(force=false){
   state.backgroundTimeframeRows=Object.fromEntries(rows.map(row=>[row.timeframe,row.state||{}]));
   state.backgroundRowsSymbol=sym;
   state.backgroundStatesFetchedAt=Date.now();
+  const active=state.backgroundTimeframeRows[$("interval").value]||{};
+  state.backgroundJohn=active.backgroundJohn||null;
+  state.backgroundRecorder=active.backgroundRecorder||state.backgroundRecorder;
+  renderBackgroundRecorder();
  }catch(error){state.backgroundRowsSymbol=sym;state.backgroundStatesFetchedAt=Date.now();console.warn("Background timeframe states unavailable:",error);}
  finally{state.backgroundStatesLoading=false;renderAllTimeframePost100();}
 }
