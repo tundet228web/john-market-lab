@@ -780,7 +780,7 @@ function renderNextBagActivity(nb){
   const track=document.createElement("div");track.style.cssText="height:9px;background:var(--line);border-radius:8px;overflow:hidden;margin:8px 0";
   const fill=document.createElement("div");fill.style.cssText="height:100%;width:"+progress+"%;background:var(--accent);border-radius:8px;transition:width .35s ease";
   track.appendChild(fill);host.appendChild(track);
-  const history=(nb.occupancyHistory||[]).slice(-8).reverse();
+  const history=(nb.occupancyHistory||[]).filter(item=>Number(item.increment)>0).slice(-8).reverse();
   if(history.length){
    const heading=document.createElement("div");heading.className="muted";heading.textContent="Recent 15m occupancy build · candle-volume estimates";host.appendChild(heading);
    for(const item of history){
