@@ -751,6 +751,15 @@ function journeyProgress(){
 function renderNextBagActivity(nb){
  const host=$("nextbagactivity");if(!host)return;
  host.replaceChildren();
+ if(nb&&!nb.isCurrentJourney){
+  const status=document.createElement("div");
+  const collected=Number(nb.raw??nb.occupancy)||0;
+  const capacity=Number(nb.capacity)||0;
+  const zoneReady=!!(nb.collectionZone&&Number.isFinite(Number(nb.collectionZone.low))&&Number.isFinite(Number(nb.collectionZone.high)));
+  status.textContent=(zoneReady?"NEXT BAG COLLECTION ACTIVE":"NEXT BAG STARTED · WAITING FOR COLLECTION ZONE")+" · "+fmtUSD(collected)+" collected · "+(capacity>0?fmtUSD(capacity)+" estimated expandable capacity":"capacity estimate pending")+" · capacity locks only after confirmed reversal";
+  status.style.fontWeight="700";
+  host.appendChild(status);
+ }
  if(nb?.isCurrentJourney){
   const line=document.createElement("div");
   line.textContent="NEW JOURNEY FILLING · "+fmtUSD(Number(nb.occupancy)||0)+" distributed into the bag · "+fmtUSD(Number(nb.remaining)||0)+" remaining · "+(Number(nb.capacity)>0?(Number(nb.occupancy)/Number(nb.capacity)*100).toFixed(1):"0.0")+"% occupied";
