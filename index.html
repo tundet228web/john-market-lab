@@ -863,8 +863,10 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  const bgCapacity=Number(bgJourney?.capacity)||0;
  const bgBag=Number(bgJourney?.bag)||0;
  const showBackground=(!state.journey||!(Number(state.capacity)>0))&&bgCapacity>0;
- const displayBag=showBackground?bgBag:state.bag;
- const displayCapacity=showBackground?bgCapacity:state.capacity;
+ const waitingForNextBag=showBackground&&!!bgJourney?.completed&&!bgJourney?.promotedFromNextBag;
+ const completedBagAmount=waitingForNextBag?Math.max(0,Number(bgJourney?.deliveryNotional??bgJourney?.bag)||0):0;
+ const displayBag=waitingForNextBag?0:(showBackground?bgBag:state.bag);
+ const displayCapacity=waitingForNextBag?0:(showBackground?bgCapacity:state.capacity);
  const displayRaw=showBackground?(Number(bgJourney?.rawBag)||0):state.rawBag;
  const displayDelivery=showBackground?(Number(bgJourney?.deliveryNotional)||0):state.deliveryNotional;
  const displayReturns=showBackground?(Number(bgJourney?.returnNotional)||0):state.returnNotional;
@@ -874,11 +876,11 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
   ?"Market evidence is available, but John has not started a journey. The model also needs visible opposing CEX depth before locking a new bag capacity. Current reading: "+(assessment.direction===1?"buyers":assessment.direction===-1?"sellers":"mixed")+"."
   :"Waiting for enough completed candles, live trades and visible order-book depth. No journey or reversal is being assumed.";
  $("bag").textContent=fmtUSD(displayBag);
- $("bagorigin").textContent=showBackground?"Server background candle estimate · separate from live trade ledger":"John has not started a live journey yet";
- $("bagdetail").textContent=fmtUSD(displayBag)+" occupied · "+fmtUSD(displayCapacity)+" total capacity"+(showBackground?" · server estimate":"");
+ $("bagorigin").textContent=waitingForNextBag?"Previous bag completed · waiting for confirmed next journey":showBackground?"Server background candle estimate · separate from live trade ledger":"John has not started a live journey yet";
+ $("bagdetail").textContent=waitingForNextBag?"Previous completed bag: "+fmtUSD(completedBagAmount)+" · current bag resets to zero when a new journey is confirmed":fmtUSD(displayBag)+" occupied · "+fmtUSD(displayCapacity)+" total capacity"+(showBackground?" · server estimate":"");
  $("capacity").textContent=fmtUSD(displayCapacity);
  $("remainingcapacity").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag));
- $("remainingcapacitydetail").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag))+" remaining"+(showBackground?" · server estimate":"");
+ $("remainingcapacitydetail").textContent=waitingForNextBag?"No active bag until the next journey is confirmed":fmtUSD(Math.max(0,displayCapacity-displayBag))+" remaining"+(showBackground?" · server estimate":"");
  $("capacitylabel").textContent="John's bag target (locked)";
  $("depthstatus").textContent=state.globalSnapshotsReady?"Buy and sell order data received · waiting for a clear direction":"Waiting for exchange buy and sell order data";
  $("collectiontotal").textContent=fmtUSD(displayRaw);
