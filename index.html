@@ -116,6 +116,9 @@ main#dashboardPage{margin-left:238px}
 <div class="metric"><span>Space left in John's bag</span><b id="homeRemainingBag">—</b><small id="homeRemainingBagDetail">Total bag size minus the amount already collected</small></div>
 <div class="metric"><span>John's bag target processed</span><b id="homeProgress">—</b><small id="homeProgressDetail">Waiting for calculation</small></div>
 <div class="metric"><span>Next bag collection</span><b id="homeNextBag">—</b><small id="homeNextBagDetail">Waiting for previous journey</small></div>
+<div class="metric"><span>Overflow recorded</span><b id="homeOverflow">—</b><small id="homeOverflowDetail">Flow beyond current bag capacity</small></div>
+<div class="metric"><span>Returned unsold goods</span><b id="homeReturned">—</b><small id="homeReturnedDetail">Recorded separately; not counted as a sale</small></div>
+<div class="metric"><span>Last completed bag outcome</span><b id="homeBagOutcome">—</b><small id="homeBagOutcomeDetail">Waiting for a completed journey</small></div>
 </div><p class="muted" style="margin:10px 0 0">Detailed inventory, swing structure, historical replay, order flow and scenario logs are in John details.</p></section>
 <section class="panel">
  <div class="toolbar"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option></select>
@@ -167,7 +170,7 @@ main#dashboardPage{margin-left:238px}
   <div class="metric"><span>Estimated sell area</span><b id="supply">—</b></div>
  </div>
  <div class="decision" id="post100review"><span class="pill">WHAT HAPPENS WHEN THE BAG IS FULL</span><p class="muted" style="margin:8px 0 12px">This section appears when John's bag becomes full. It checks what still needs to happen before the journey can finish.</p><div class="metrics"><div class="metric"><span>Did the bag become full?</span><b id="post100status">Waiting for full capacity</b></div><div class="metric"><span>First reached</span><b id="post100time">—</b></div><div class="metric"><span>Has John reached his target?</span><b id="post100destination">Not reached</b></div><div class="metric"><span>How much of the journey is processed</span><b id="post100delivery">—</b></div><div class="metric"><span>Estimated movement back</span><b id="post100returns">—</b></div><div class="metric"><span>Has the market structure changed?</span><b id="post100structure">Waiting</b></div><div class="metric"><span>Are there orders still left to collect?</span><b id="post100inventory">Not assessed</b></div><div class="metric"><span>What must happen before the next journey</span><b id="post100next">Waiting for destination + delivery</b></div></div><div class="muted" id="post100detail" style="margin-top:10px">Full occupancy alone does not complete a journey. John must still satisfy the existing destination and 100% delivery conditions.</div></div>
- <div class="decision" id="allTimeframePost100"><span class="pill">PROGRESS ACROSS ALL TIMEFRAMES</span><p class="muted">Each timeframe has its own progress. A journey finishes only when its bag is full, its target is confirmed by a completed candle, and its processing reaches 100%.</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:650px"><thead><tr><th style="text-align:left;padding:8px">Timeframe</th><th style="text-align:left;padding:8px">Current bag · background state</th><th style="text-align:left;padding:8px">Background tracking</th><th style="text-align:left;padding:8px">Background totals</th><th style="text-align:left;padding:8px">Destination</th><th style="text-align:left;padding:8px">Delivery</th><th style="text-align:left;padding:8px">Background progress</th></tr></thead><tbody id="allTimeframePost100Rows"></tbody></table></div></div><div class="decision"><span class="pill">PRICE MOVEMENT & POSSIBLE RETURN AREA</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>What the recent price movement shows</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Price level where the trend may have changed</span><b id="swingbreak">—</b></div><div class="metric"><span>How far price has moved back</span><b id="swingretracement">—</b></div><div class="metric"><span>Possible return area</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
+ <div class="decision" id="allTimeframePost100"><span class="pill">PROGRESS ACROSS ALL TIMEFRAMES</span><p class="muted">Each timeframe has its own progress. A journey finishes only when its bag is full, its target is confirmed by a completed candle, and its processing reaches 100%.</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:650px"><thead><tr><th style="text-align:left;padding:8px">Timeframe</th><th style="text-align:left;padding:8px">Current bag · background state</th><th style="text-align:left;padding:8px">Background tracking</th><th style="text-align:left;padding:8px">Background totals</th><th style="text-align:left;padding:8px">Destination</th><th style="text-align:left;padding:8px">Delivery</th><th style="text-align:left;padding:8px">Overflow</th><th style="text-align:left;padding:8px">Returned unsold</th><th style="text-align:left;padding:8px">Bag capacity / remaining</th><th style="text-align:left;padding:8px">Background progress</th></tr></thead><tbody id="allTimeframePost100Rows"></tbody></table></div></div><div class="decision"><span class="pill">PRICE MOVEMENT & POSSIBLE RETURN AREA</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>What the recent price movement shows</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Price level where the trend may have changed</span><b id="swingbreak">—</b></div><div class="metric"><span>How far price has moved back</span><b id="swingretracement">—</b></div><div class="metric"><span>Possible return area</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
  <div class="decision"><span class="pill">ORDERS STILL LEFT & POSSIBLE FALSE MOVE</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New activity in the same direction</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Evidence the move may continue</span><b id="inventorycontinuation">Waiting</b></div></div><div class="metrics" style="margin-top:10px"><div class="metric"><span>Signs of orders around key prices</span><b id="inventoryliquidity">Not observed</b></div><div class="metric"><span>Signs that price behaviour has changed</span><b id="inventorychoch">Not observed</b></div><div class="metric"><span>Signs of a possible false move</span><b id="inventoryinducement">Not observed</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">If price moves away from an area, John does not assume the remaining orders are gone or that direction has changed. He keeps tracking them and waits for clearer evidence.</div></div>
  <div class="decision"><span class="pill">WHEN JOHN MAY CHANGE DIRECTION</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous trip</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Has a change of direction been confirmed?</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>Next bag: amount collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for John to finish the previous journey</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag: total size</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full bag does not automatically mean the market has changed direction. John waits for activity in the opposite direction and confirmation from a completed candle.</div><div class="log" id="nextbagactivity" style="margin-top:10px;max-height:180px">Waiting for eligible collection activity.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">John checks price, completed trades and the buy and sell orders that exchanges make visible.</div></div>
@@ -252,12 +255,26 @@ function syncDashboardSummary(){
  // Prefer the server's selected-timeframe background journey for the summary.
  // This prevents a stale local-trade panel from showing 0% beside a populated bag.
  const snap=backgroundLiveJourneySnapshot($("interval").value);
- const {j,cap,bag,fresh:liveFresh,percent:pct,remaining}=snap;
+ const {j,cap,bag,fresh:liveFresh,percent:pct,remaining,overflow,returned,lastOutcome}=snap;
  if(snap.nb){
   const nextAmount=Math.min(Math.max(0,Number(snap.nb.capacity)||0),snap.nextBagProjected);
   const nextEl=$("homeNextBag"),nextDetail=$("homeNextBagDetail");
   if(nextEl)nextEl.textContent=fmtUSD(nextAmount)+" / "+(Number(snap.nb.capacity)>0?fmtUSD(Number(snap.nb.capacity)):"capacity pending");
   if(nextDetail)nextDetail.textContent=(snap.nextBagLive>0?"LIVE FORMING-CANDLE ESTIMATE · ":"")+ (snap.nb.direction===1?"BUY":"SELL")+" collection zone "+(snap.nb.collectionZone?fmt(snap.nb.collectionZone.low)+"–"+fmt(snap.nb.collectionZone.high):"not established");
+ }
+ const overflowEl=$("homeOverflow"),overflowDetail=$("homeOverflowDetail");
+ if(overflowEl)overflowEl.textContent=fmtUSD(overflow);
+ if(overflowDetail)overflowDetail.textContent="Beyond "+fmtUSD(cap)+" capacity · tracked separately";
+ const returnedEl=$("homeReturned"),returnedDetail=$("homeReturnedDetail");
+ if(returnedEl)returnedEl.textContent=fmtUSD(returned);
+ if(returnedDetail)returnedDetail.textContent="Unsuccessful / returned flow · not a sale";
+ const outcomeEl=$("homeBagOutcome"),outcomeDetail=$("homeBagOutcomeDetail");
+ if(lastOutcome){
+  if(outcomeEl)outcomeEl.textContent=lastOutcome.outcome==="sold"?"SUCCESSFUL SALE":"RETURNED UNSOLD";
+  if(outcomeDetail)outcomeDetail.textContent=fmtUSD(Number(lastOutcome.amount)||0)+" · "+(lastOutcome.at?new Date(lastOutcome.at).toLocaleString():"recorded");
+ }else{
+  if(outcomeEl)outcomeEl.textContent="No completed bag yet";
+  if(outcomeDetail)outcomeDetail.textContent="A destination/reversal outcome has not been recorded";
  }
  if(j&&cap>0){
   // Keep every headline bag metric on the same live snapshot. Previously only
@@ -1335,15 +1352,18 @@ async function refreshBackgroundTimeframeStates(force=false){
 function backgroundLiveJourneySnapshot(tf){
  const remote=state.backgroundTimeframeRows?.[tf]||{},bg=remote.backgroundJohn||{},j=bg.journey||null,nb=bg.nextBag||null;
  const live=state.backgroundLiveCandles?.[tf],fresh=!!(live&&!live.closed&&Date.now()-Number(live.receivedAt||0)<90000);
- const cap=Math.max(0,Number(j?.capacity)||0),base=Math.max(0,Number(j?.bag??j?.occupancy)||0);
+ const cap=Math.max(0,Number(j?.capacity)||0);
+ const storedDelivery=Math.max(0,Number(j?.deliveryNotional??j?.bag??j?.occupancy)||0);
+ const base=Math.min(cap,storedDelivery);
  const quote=fresh?Math.max(0,Number(live.quoteVolume)||0):0;
  const buy=fresh?clamp(Number(live.takerBuyQuoteVolume)||0,0,quote):0;
- const lastClose=Number(bg.lastClose)||Number(j?.startPrice)||Number(live?.o)||0;
- const price=fresh?Number(live.c):0;
  const aligned=Number(j?.direction)===1?buy:Math.max(0,quote-buy);
- // Provisional current-bag progress follows journey-aligned executed flow
- // throughout the forming candle, not only when price closes in that direction.
- const bag=j&&cap>0?Math.min(cap,base+(fresh?Math.max(0,aligned):0)):base;
+ // Accepted occupancy is always bounded by this journey's fixed capacity.
+ const acceptedLive=j&&cap>0?Math.min(Math.max(0,aligned),Math.max(0,cap-base)):0;
+ const bag=j&&cap>0?Math.min(cap,base+acceptedLive):base;
+ const overflow=Math.max(0,Number(j?.unaccountedFlowNotional)||0)+Math.max(0,storedDelivery-cap)+Math.max(0,(fresh?aligned:0)-acceptedLive);
+ const returned=Math.max(0,Number(j?.returnedUnsoldNotional??j?.returnNotional)||0);
+ const lastOutcome=bg.lastBagOutcome||null;
  // Provisional next-bag collection from the currently forming candle. The
  // worker's saved raw amount contains completed candles only, so add this
  // forming candle estimate for display without writing it back to storage.
@@ -1361,7 +1381,7 @@ function backgroundLiveJourneySnapshot(tf){
   const share=touches?(range>0?clamp(overlap/range,0,1):1):0;
   nextBagLive=Math.min(Math.max(0,Number(nb.capacity)-Number(nb.raw||nb.occupancy||0)),aligned*share);
  }
- return {bg,j,nb,live,fresh,cap,bag,delivery:Math.max(0,Number(j?.deliveryNotional)||0),percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag),nextBagLive,nextBagProjected:Math.max(0,Number(nb?.raw??nb?.occupancy)||0)+nextBagLive};
+ return {bg,j,nb,live,fresh,cap,bag,delivery:base,overflow,returned,lastOutcome,percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag),nextBagLive,nextBagProjected:Math.min(Math.max(0,Number(nb?.capacity)||0),Math.max(0,Number(nb?.raw??nb?.occupancy)||0)+nextBagLive)};
 }
 function renderAllTimeframePost100(){
  const host=$("allTimeframePost100Rows");if(!host)return;
@@ -1388,7 +1408,10 @@ function renderAllTimeframePost100(){
   const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+(snap.nextBagLive>0?" live estimate":" collected")+" / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
   const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(freshLive?"LIVE FORMING CANDLE · provisional only — ":"")+(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":(j&&!j.completed&&Number(j.capacity)>0&&Number(j.occupancy)<Number(j.capacity)*.999?"NEXT BAG QUEUED · WAITING FOR CURRENT BAG TO FILL":"COLLECTING · REVERSAL NOT CONFIRMED")):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
   const tr=document.createElement("tr");
-  for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
+  const overflowText=fmtUSD(snap.overflow);
+  const returnedText=fmtUSD(snap.returned);
+  const capacityText=j&&cap>0?fmtUSD(cap)+" capacity / "+fmtUSD(remaining)+" remaining": "—";
+  for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,overflowText,returnedText,capacityText,status]){
    const td=document.createElement("td");td.textContent=v;td.style.padding="8px";td.style.borderTop="1px solid #263852";tr.appendChild(td);
   }
   host.appendChild(tr);
@@ -1410,14 +1433,23 @@ function updateInactiveTimeframeBags(trade){
     const dir=j.direction,aligned=(dir===1&&trade.buy)||(dir===-1&&!trade.buy);
     const previous=Number(d.lastProcessedPrice)||Number(j.startPrice)||trade.p;
     const movedToward=dir===1?trade.p>=previous:trade.p<=previous;
+    const cap=Math.max(0,Number(d.capacity)||0);
+    const stored=Math.max(0,Number(d.deliveryNotional??d.bag)||0);
+    const current=Math.min(cap,stored);
     if(aligned){
      d.rawBag=(Number(d.rawBag)||0)+notional;
      d.journeyHandled=(Number(d.journeyHandled)||0)+notional;
-     d.bag=clamp(Number(d.deliveryNotional)||0,0,Number(d.capacity));
-    }else if(movedToward){
-     const cap=Math.max(0,Number(d.capacity)||0),storedDelivery=Math.max(0,Number(d.deliveryNotional)||0),currentDelivery=Math.min(cap,storedDelivery),priorExcess=Math.max(0,storedDelivery-cap);d.deliveryNotional=currentDelivery;if(priorExcess>0)d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+priorExcess;const room=Math.max(0,cap-currentDelivery);const accepted=Math.min(notional,room);d.deliveryNotional=currentDelivery+accepted;const excess=Math.max(0,notional-accepted);if(excess>0)d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+excess;
-    }else{
+     const accepted=Math.min(notional,Math.max(0,cap-current));
+     const excess=Math.max(0,notional-accepted);
+     d.deliveryNotional=current+accepted;
+     d.bag=d.deliveryNotional;
+     if(excess>0){
+      d.unaccountedFlowNotional=(Number(d.unaccountedFlowNotional)||0)+excess;
+      d.unaccountedFlowEvents=(d.unaccountedFlowEvents||[]).concat([{at:trade.t,amount:excess,source:"live_aggregate_trade",reason:"distribution_capacity_already_reached"}]).slice(-50);
+     }
+    }else if(!movedToward){
      d.returnNotional=(Number(d.returnNotional)||0)+notional;
+     d.returnEvents=(d.returnEvents||[]).concat([{at:trade.t,amount:notional,source:"live_aggregate_trade",reason:"price_moved_against_journey"}]).slice(-50);
     }
     d.lastProcessedPrice=trade.p;
    }
