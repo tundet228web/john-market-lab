@@ -1470,7 +1470,13 @@ function connectBackground(sym){
  if(stream.includes("@aggTrade")){markFeed("trades","online","Binance aggregate trades updating live.");const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
  updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);updateChartPageInfo();}
  else if(stream.includes("@depth20")){state.book={bids:v.bids||[],asks:v.asks||[]};markFeed("depth","online","Binance visible depth20 book updating live.");}
- else if(stream.includes("@kline_")&&v.k){const tf=stream.split("@kline_")[1],k=v.k;state.backgroundLiveCandles[tf]={t:Number(k.t),T:Number(k.T),o:Number(k.o),h:Number(k.h),l:Number(k.l),c:Number(k.c),v:Number(k.v)||0,quoteVolume:Number(k.q)||0,takerBuyQuoteVolume:Number(k.Q)||0,closed:!!k.x,receivedAt:Date.now()};if(k.x)updateInactiveTimeframeCandle(sym,tf,{t:k.t,T:k.T,o:k.o,h:k.h,l:k.l,c:k.c});if(tf===$("interval").value&&sym.toLowerCase()===$("symbol").value.toLowerCase()){renderBackgroundRecorder();renderAllTimeframePost100();syncDashboardSummary();}}
+ else if(stream.includes("@kline_")&&v.k){const tf=stream.split("@kline_")[1],k=v.k;state.backgroundLiveCandles[tf]={t:Number(k.t),T:Number(k.T),o:Number(k.o),h:Number(k.h),l:Number(k.l),c:Number(k.c),v:Number(k.v)||0,quoteVolume:Number(k.q)||0,takerBuyQuoteVolume:Number(k.Q)||0,closed:!!k.x,receivedAt:Date.now()};if(k.x)updateInactiveTimeframeCandle(sym,tf,{t:k.t,T:k.T,o:k.o,h:k.h,l:k.l,c:k.c});// Every timeframe has its own live kline stream. Refresh the all-timeframe
+ // monitor on every stream update, not only when the selected chart timeframe
+ // changes; otherwise only the selected timeframe appears to count.
+ renderAllTimeframePost100();
+ if(tf===$("interval").value&&sym.toLowerCase()===$("symbol").value.toLowerCase()){
+  renderBackgroundRecorder();syncDashboardSummary();
+ }}
  }catch(err){console.error("Background stream error",err);}};
  ws.onerror=()=>{setStatus(false,"Background collector connection error");markFeed("trades","offline","Binance aggregate-trade WebSocket error.");markFeed("depth","offline","Binance depth20 WebSocket error.");};
  ws.onclose=()=>{if(state.backgroundWs===ws)state.backgroundWs=null;markFeed("trades","stale","Binance aggregate-trade stream disconnected; reconnecting.");markFeed("depth","stale","Binance depth stream disconnected; reconnecting.");setStatus(false,"Background collector reconnecting");clearTimeout(state.backgroundReconnectTimer);state.backgroundReconnectTimer=setTimeout(()=>connectBackground(sym),2500);};
