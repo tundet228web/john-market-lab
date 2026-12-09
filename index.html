@@ -245,6 +245,12 @@ function syncDashboardSummary(){
  // This prevents a stale local-trade panel from showing 0% beside a populated bag.
  const snap=backgroundLiveJourneySnapshot($("interval").value);
  const {j,cap,bag,fresh:liveFresh,percent:pct,remaining}=snap;
+ if(snap.nb){
+  const nextAmount=Math.min(Math.max(0,Number(snap.nb.capacity)||0),snap.nextBagProjected);
+  const nextEl=$("homeNextBag"),nextDetail=$("homeNextBagDetail");
+  if(nextEl)nextEl.textContent=fmtUSD(nextAmount)+" / "+(Number(snap.nb.capacity)>0?fmtUSD(Number(snap.nb.capacity)):"capacity pending");
+  if(nextDetail)nextDetail.textContent=(snap.nextBagLive>0?"LIVE FORMING-CANDLE ESTIMATE · ":"")+ (snap.nb.direction===1?"BUY":"SELL")+" collection zone "+(snap.nb.collectionZone?fmt(snap.nb.collectionZone.low)+"–"+fmt(snap.nb.collectionZone.high):"not established");
+ }
  if(j&&cap>0){
   const progress=$("homeProgress"),detail=$("homeProgressDetail");
   if(progress)progress.textContent=pct.toFixed(1)+"%";
@@ -1301,7 +1307,22 @@ function backgroundLiveJourneySnapshot(tf){
  const movesWith=fresh&&j&&(Number(j.direction)===1?price>=lastClose:price<=lastClose);
  const opposing=Number(j?.direction)===1?quote-buy:buy;
  const bag=j&&cap>0?Math.min(cap,base+(movesWith?Math.max(0,opposing):0)):base;
- return {bg,j,nb,live,fresh,cap,bag,delivery:Math.max(0,Number(j?.deliveryNotional)||0),percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag)};
+ // Provisional next-bag collection from the currently forming candle. The
+ // worker's saved raw amount contains completed candles only, so add this
+ // forming candle estimate for display without writing it back to storage.
+ let nextBagLive=0;
+ const collectionActive=!!(nb&&fresh&&(!j||j.completed||(Number(j.capacity)>0&&Number(j.occupancy)>=Number(j.capacity)*.999))&&Date.now()>=Number(nb.startedAt||0));
+ const zone=nb?.collectionZone;
+ if(collectionActive&&zone){
+  const q=Math.max(0,Number(live.quoteVolume)||0),b=clamp(Number(live.takerBuyQuoteVolume)||0,0,q);
+  const aligned=Number(nb.direction)===1?b:q-b;
+  const range=Math.max(0,Number(live.h)-Number(live.l));
+  const overlap=Math.max(0,Math.min(Number(live.h),Number(zone.high))-Math.max(Number(live.l),Number(zone.low)));
+  const touches=overlap>0||(Number(live.c)>=Number(zone.low)&&Number(live.c)<=Number(zone.high))||(Number(live.o)>=Number(zone.low)&&Number(live.o)<=Number(zone.high));
+  const share=touches?(range>0?clamp(overlap/range,0,1):1):0;
+  nextBagLive=Math.min(Math.max(0,Number(nb.capacity)-Number(nb.raw||nb.occupancy||0)),aligned*share);
+ }
+ return {bg,j,nb,live,fresh,cap,bag,delivery:Math.max(0,Number(j?.deliveryNotional)||0),percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag),nextBagLive,nextBagProjected:Math.max(0,Number(nb?.raw??nb?.occupancy)||0)+nextBagLive};
 }
 function renderAllTimeframePost100(){
  const host=$("allTimeframePost100Rows");if(!host)return;
@@ -1315,12 +1336,13 @@ function renderAllTimeframePost100(){
   const liveText=snapshot.j&&snapshot.cap>0?(snapshot.percent.toFixed(1)+"% · "+fmtUSD(snapshot.bag)+" / "+fmtUSD(snapshot.cap)):(snapshot.nb?"Next bag collecting":"Waiting for background journey");
   const snap=backgroundLiveJourneySnapshot(tf),{bg,j,nb,fresh:freshLive,cap,bag,delivery}=snap;
   const nextBagActual=nb?Math.max(0,Number(nb.raw??nb.occupancy)||0):0;
-  const nextBagShown=nb?smoothBackgroundBagValue(sym+"|"+tf,nextBagActual,tf):0;
+  const nextBagTarget=nb?Math.min(Math.max(0,Number(nb.capacity)||0),snap.nextBagProjected):0;
+  const nextBagShown=nb?smoothBackgroundBagValue(sym+"|"+tf,nextBagTarget,tf):0;
   const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+(freshLive?"% live estimate":"% current journey")):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
   const dest=j?.destinationReached?"Reached":j?"Pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?snap.remaining:0;
-  const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+" collected / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
+  const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+(snap.nextBagLive>0?" live estimate":" collected")+" / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
   const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(freshLive?"LIVE FORMING CANDLE · provisional only — ":"")+(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
   const tr=document.createElement("tr");
   for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
