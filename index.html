@@ -1004,7 +1004,7 @@ async function refreshBackgroundTimeframeStates(force=false){
   state.backgroundTimeframeRows=Object.fromEntries(rows.map(row=>[row.timeframe,row.state||{}]));
   state.backgroundRowsSymbol=sym;
   state.backgroundStatesFetchedAt=Date.now();
- }catch(error){console.warn("Background timeframe states unavailable:",error);}
+ }catch(error){state.backgroundRowsSymbol=sym;state.backgroundStatesFetchedAt=Date.now();console.warn("Background timeframe states unavailable:",error);}
  finally{state.backgroundStatesLoading=false;renderAllTimeframePost100();}
 }
 function renderAllTimeframePost100(){
