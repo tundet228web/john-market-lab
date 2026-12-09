@@ -756,9 +756,20 @@ function renderNextBagActivity(nb){
   const collected=Number(nb.raw??nb.occupancy)||0;
   const capacity=Number(nb.capacity)||0;
   const zoneReady=!!(nb.collectionZone&&Number.isFinite(Number(nb.collectionZone.low))&&Number.isFinite(Number(nb.collectionZone.high)));
-  status.textContent=(zoneReady?"NEXT BAG COLLECTION ACTIVE":"NEXT BAG STARTED · WAITING FOR COLLECTION ZONE")+" · "+fmtUSD(collected)+" collected · "+(capacity>0?fmtUSD(capacity)+" estimated expandable capacity":"capacity estimate pending")+" · capacity locks only after confirmed reversal";
+  const progress=capacity>0?Math.min(99.5,collected/capacity*100):0;
+  const remaining=capacity>0?Math.max(0,capacity-collected):0;
+  status.textContent=(zoneReady?"NEXT BAG COLLECTION ACTIVE":"NEXT BAG STARTED · WAITING FOR COLLECTION ZONE")+" · "+fmtUSD(collected)+" collected of "+(capacity>0?fmtUSD(capacity):"pending estimate")+" · "+progress.toFixed(1)+"% of current estimate · "+(capacity>0?fmtUSD(remaining)+" estimated to go":"waiting for capacity estimate")+" · capacity remains expandable until confirmed reversal";
   status.style.fontWeight="700";
   host.appendChild(status);
+  const track=document.createElement("div");
+  track.style.cssText="height:9px;background:var(--line);border-radius:8px;overflow:hidden;margin:8px 0";
+  const fill=document.createElement("div");
+  fill.style.cssText="height:100%;width:"+progress+"%;background:var(--accent);border-radius:8px;transition:width .35s ease";
+  track.appendChild(fill);host.appendChild(track);
+  const detail=document.createElement("div");
+  detail.className="muted";
+  detail.textContent="Progress is based only on qualifying collection activity inside John's recorded zone. The estimate can expand as new market depth and activity data arrive.";
+  host.appendChild(detail);
  }
  if(nb?.isCurrentJourney){
   const line=document.createElement("div");
