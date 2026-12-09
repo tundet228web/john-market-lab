@@ -277,10 +277,13 @@ function syncDashboardSummary(){
   if(outcomeDetail)outcomeDetail.textContent="A destination/reversal outcome has not been recorded";
  }
  if(j&&cap>0){
-  // Keep every headline bag metric on the same live snapshot. Previously only
-  // "target processed" used the provisional candle estimate while current bag
-  // and space-left were copied from stale completed-candle detail fields.
-  const homeBag=$("homeBag"),homeBagDetail=$("homeBagDetail"),homeRemaining=$("homeRemainingBag"),homeRemainingDetail=$("homeRemainingBagDetail"),homeBar=$("homeBagBar");
+  // Keep all four core dashboard figures on one capacity-bounded snapshot.
+  const homeBag=$("homeBag"),homeBagDetail=$("homeBagDetail"),homeCapacity=$("homeCapacity"),homeCapacityDetail=$("homeCapacityDetail"),homeRemaining=$("homeRemainingBag"),homeRemainingDetail=$("homeRemainingBagDetail"),homeBar=$("homeBagBar");
+  const homeDestination=$("homeDestination"),homeJourney=$("homeJourney");
+  if(homeCapacity)homeCapacity.textContent=fmtUSD(cap);
+  if(homeCapacityDetail)homeCapacityDetail.textContent=(j.direction===1?"BUY":"SELL")+" journey · fixed bag capacity";
+  if(homeDestination)homeDestination.textContent=Number(j.targetPrice)>0?fmt(Number(j.targetPrice)):"Target pending";
+  if(homeJourney)homeJourney.textContent=(j.direction===1?"BUY":"SELL")+" destination · "+(j.status||"journey active");
   if(homeBag)homeBag.textContent=fmtUSD(bag);
   if(homeBagDetail)homeBagDetail.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+pct.toFixed(1)+"% "+(liveFresh?"live estimate":"completed-candle state");
   if(homeRemaining)homeRemaining.textContent=fmtUSD(remaining);
@@ -292,6 +295,10 @@ function syncDashboardSummary(){
   const detailProgress=$("journeyprogress"),detailText=$("journeydetail");
   if(detailProgress)detailProgress.textContent=pct.toFixed(1)+"%";
   if(detailText)detailText.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+fmtUSD(remaining)+" remaining";
+ }else{
+  for(const id of ["homeBag","homeCapacity","homeRemainingBag","homeProgress","homeDestination"]){const el=$(id);if(el)el.textContent="—";}
+  for(const id of ["homeBagDetail","homeCapacityDetail","homeRemainingBagDetail","homeProgressDetail","homeJourney"]){const el=$(id);if(el)el.textContent="Waiting for this timeframe's bag state";}
+  const bar=$("homeBagBar");if(bar)bar.style.width="0%";
  }
 }
 const STORAGE_KEY="johnMarketLab:markets:v1";
