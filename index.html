@@ -1430,8 +1430,22 @@ function renderAllTimeframePost100(){
    const ledger=bg.directionalBags?.[side],current=ledger?.current,totals=ledger?.totals||{};
    if(!current)return "Waiting for independent "+side+" ledger";
    const label=side==="buy"?"BUY / DEMAND":"SELL / SUPPLY";
+   const participant=current.sourceParticipant||(side==="buy"?"buyers":"sellers");
+   const sourceSide=current.sourceSide||(side==="buy"?"taker_buy":"taker_sell");
+   const sourceBreakdown=current.sourceBreakdown||{};
+   const buyerPicked=Math.max(0,Number(sourceBreakdown.buyerFlow)||0);
+   const sellerPicked=Math.max(0,Number(sourceBreakdown.sellerFlow)||0);
+   const sourceAmount=side==="buy"?buyerPicked:sellerPicked;
+   const lastPickup=current.lastCollectionPrice>0
+    ?" · last pickup "+fmt(current.lastCollectionPrice)+" at "+(current.lastCollectionAt?new Date(current.lastCollectionAt).toLocaleString():"—")
+    :" · detailed pickup price will appear after the next recorded collection";
+   const origin="picked from "+participant+"' "+sourceSide.replace("_"," ")+" flow";
+   const context=(current.symbol||sym.toUpperCase())+" · "+(current.timeframe||tf);
    return label+" · "+fmtUSD(Number(current.occupancy)||0)+" / "+fmtUSD(Number(current.capacity)||0)+
-    " occupied · sold "+fmtUSD(Number(totals.sold)||0)+
+    " occupied · "+origin+" · source total "+fmtUSD(sourceAmount)+
+    " · buyer flow "+fmtUSD(buyerPicked)+" · seller flow "+fmtUSD(sellerPicked)+
+    " · "+context+" · "+(Number(current.collectionCount)||0)+" recorded pickups"+lastPickup+
+    " · sold "+fmtUSD(Number(totals.sold)||0)+
     " · returned "+fmtUSD(Number(totals.returned)||0)+
     " · overflow "+fmtUSD(Number(totals.overflow)||0)+
     " · "+(current.status||"COLLECTING");
