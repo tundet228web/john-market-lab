@@ -756,6 +756,24 @@ function journeyProgress(){
  const time=clamp((Date.now()-j.startedAt)/timeframeMs(),0,1);
  return {distance,time,total:distance};
 }
+function estimateCapacityDestination(direction,capacity){
+ const cap=Math.max(0,Number(capacity)||0),price=Number(state.price)||0;
+ if(!cap||!price)return {price:null,available:0,matched:false};
+ const side=direction===1?"asks":"bids";
+ const books=[state.book,venueState.bybitBook,venueState.okxBook].filter(book=>book&&Array.isArray(book[side]));
+ const byPrice=new Map();
+ for(const book of books)for(const level of book[side]){
+  const p=Number(level[0]),q=Number(level[1]);
+  if(!(p>0&&q>0))continue;
+  if(direction===1&&p<price)continue;
+  if(direction===-1&&p>price)continue;
+  byPrice.set(p,(byPrice.get(p)||0)+p*q);
+ }
+ const levels=[...byPrice.entries()].map(([price,notional])=>({price,notional})).sort((a,b)=>direction===1?a.price-b.price:b.price-a.price);
+ let cumulative=0;
+ for(const level of levels){cumulative+=level.notional;if(cumulative>=cap)return {price:level.price,available:cumulative,matched:true};}
+ return {price:null,available:cumulative,matched:false};
+}
 function renderNextBagActivity(nb){
  const host=$("nextbagactivity");if(!host)return;
  host.replaceChildren();
@@ -871,7 +889,8 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  if(occLabel)occLabel.textContent=nb?.isCurrentJourney?"How much is in John's current bag":"What John is collecting and where he is heading";
  if(capLabel)capLabel.textContent=nb?.isCurrentJourney?"Current bag capacity":"Next bag: total size";
  $("nextbagoccupancy").textContent=nb?fmtUSD(nb.occupancy):"—";
- const collectArea=nb?.collectionZone?fmt(nb.collectionZone.low)+"–"+fmt(nb.collectionZone.high):"area not available";const aimPrice=Number(nb?.targetPrice??(nb?.isCurrentJourney?state.journey?.targetPrice:NaN));const aimArea=nb?.direction===1?"estimated sell area":"estimated buy area";$("nextbagorigin").textContent=nb?(nb.isCurrentJourney?"John has changed direction and is moving toward the "+aimArea+(Number.isFinite(aimPrice)&&aimPrice>0?" near "+fmt(aimPrice):"")+".":(nb.direction===1?"John is collecting buy orders":"John is collecting sell orders")+" in the "+collectArea+" area. After collecting, John aims to move price toward the "+aimArea+(Number.isFinite(aimPrice)&&aimPrice>0?" near "+fmt(aimPrice):"")+"."):"Waiting for John to finish the previous journey";
+  const capacityDestination=displayNb&&!displayNb.isCurrentJourney?estimateCapacityDestination(displayNb.direction,displayNb.capacity):null;
+  $("nextbagorigin").textContent=displayNb?(displayNb.isCurrentJourney?"John changed direction after confirmation · "+(displayNb.direction===1?"demand-to-supply":"supply-to-demand"):(displayNb.direction===1?"John is collecting buy orders":"John is collecting sell orders")+(displayNb.collectionZone?" between "+fmt(displayNb.collectionZone.low)+"–"+fmt(displayNb.collectionZone.high):" · collection area not established")+(capacityDestination?.matched?" · estimated destination when full: "+fmt(capacityDestination.price):capacityDestination&&capacityDestination.available>0?" · visible opposing orders are not enough to estimate the full-capacity destination":" · waiting for enough visible opposing orders")):"Waiting for John to finish the previous journey";
  $("nextbagcapacity").textContent=nb&&nb.capacity>0?fmtUSD(nb.capacity):"Waiting for an estimate of the total bag size";
  $("nextbagremaining").textContent=nb?.isCurrentJourney?fmtUSD(nb.remaining)+" remaining · "+(nb.capacity>0?(nb.occupancy/nb.capacity*100).toFixed(1):"0.0")+"% occupied":nb&&nb.status==="100% · REVERSAL CONFIRMED"?"John confirmed the change. The new journey starts with an empty bag.":nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · fixed bag size":"Waiting for a capacity estimate";
  $("nextbagbar").style.width=nb&&nb.capacity>0?(nb.isCurrentJourney?Math.min(100,nb.occupancy/nb.capacity*100)+"%":nb.status==="100% · REVERSAL CONFIRMED"?"100%":Math.min(99.5,nb.occupancy/nb.capacity*100)+"%"):"0%";
