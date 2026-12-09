@@ -36,8 +36,13 @@ module.exports = async (req, res) => {
   if (req.method === "GET") {
     const symbol = String(req.query.symbol || "").toUpperCase();
     const timeframe = String(req.query.timeframe || "");
-    if (!validKey(symbol, timeframe)) return send(res, 400, { error: "Valid symbol and timeframe are required." });
+    if (!SYMBOL_RE.test(symbol)) return send(res, 400, { error: "Valid symbol is required." });
     try {
+      if (req.query.all === "1") {
+        const allRows = await db(`john_timeframe_states?select=symbol,timeframe,model_version,state,replay_status,replay_source,replay_from,replay_to,replay_cursor,candles_processed,last_market_event_at,last_saved_at&symbol=eq.${encodeURIComponent(symbol)}&model_version=eq.${MODEL_VERSION}&limit=15`);
+        return send(res, 200, { symbol, states: allRows || [] });
+      }
+      if (!validKey(symbol, timeframe)) return send(res, 400, { error: "Valid symbol and timeframe are required." });
       let rows = await db(`john_timeframe_states?select=symbol,timeframe,model_version,state,replay_status,replay_source,replay_from,replay_to,replay_cursor,candles_processed,last_market_event_at,last_saved_at&symbol=eq.${encodeURIComponent(symbol)}&timeframe=eq.${encodeURIComponent(timeframe)}&model_version=eq.${MODEL_VERSION}&limit=1`);
       if (!rows[0]) {
         await db("john_timeframe_states?on_conflict=symbol,timeframe,model_version", {
