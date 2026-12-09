@@ -171,8 +171,8 @@ main#dashboardPage{margin-left:238px}
    </div>
    <p class="muted" id="predictionPageStatus">Automatic prediction refresh: every 10 minutes while this page is open. You can also request a fresh prediction whenever you want.</p>
    <div class="manual-prediction-action" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid #2a405e">
-    <button id="generatePredictionNow" type="button" style="background:#174b3e;border-color:#2e9b78;font-weight:750;padding:12px 18px">Request a new prediction</button>
-    <span class="muted">Manual request · generates a new forward-only scenario immediately.</span>
+    <button id="generatePredictionNow" type="button" style="background:#174b3e;border-color:#2e9b78;font-weight:750;padding:12px 18px">Force a prediction</button>
+    <span class="muted">Manual request · generates a directional or neutral range scenario, even when the market is tight.</span>
    </div>
   </div>
   <div class="decision" style="margin-top:14px">
@@ -641,7 +641,7 @@ async function refreshForwardScenario(){
  put("forwardPressure","Loading current scenario…");put("forwardAsOf",symbol+" · "+tf);
  if(status)status.textContent="Generating a fresh forward-only prediction from the latest market snapshot for "+symbol+" "+tf+"…";
  try{
-  const response=await fetch("/api/john-prediction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,timeframe:tf})});
+  const response=await fetch("/api/john-prediction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,timeframe:tf,forceNeutralFallback:true})});
   if(!response.ok){const issue=await response.json().catch(()=>({}));throw new Error([issue.error||"Server returned "+response.status,issue.detail].filter(Boolean).join(" — "));}
   const payload=await response.json();
   if(request!==forwardScenarioRequest)return;
@@ -651,7 +651,7 @@ async function refreshForwardScenario(){
    put("forwardContext","—");put("forwardHorizon","No three-candle scenario has been saved yet.");
    put("forwardValidUntil","—");put("forwardFlow","This timeframe is processed independently.");
    put("forwardTakeProfit","—");put("forwardStopLoss","—");put("forwardInvalidation","Not established");
-   put("forwardDisclaimer","John needs at least 16 valid completed candles before it can create a forward scenario. Old saved readings are not substituted.");
+   put("forwardDisclaimer","A neutral range fallback is used when directional evidence is weak. At least 3 valid completed candles are still required; old saved readings are not substituted.");
    if(status)status.textContent="No current forward scenario is saved for "+symbol+" "+tf+" yet.";
    return;
   }
@@ -698,7 +698,7 @@ async function requestManualPrediction(){
  const button=$("generatePredictionNow");if(!button||button.disabled)return;
  button.disabled=true;button.textContent="Generating prediction…";
  try{await refreshForwardScenario();}
- finally{button.disabled=false;button.textContent="Request a new prediction";}
+ finally{button.disabled=false;button.textContent="Force a prediction";}
 }
 function renderPredictionPageHistory(){
  const host=$("predictionPageHistory");if(!host)return;
