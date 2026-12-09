@@ -159,7 +159,7 @@ main#dashboardPage{margin-left:238px}
   <div class="metric"><span>Estimated supply zone</span><b id="supply">—</b></div>
  </div>
  <div class="decision" id="post100review"><span class="pill">POST-100% CAPACITY REVIEW · OBSERVATION ONLY</span><p class="muted" style="margin:8px 0 12px">This section activates when the current bag first reaches 100%. It records the existing journey rules without triggering a reversal or resetting the bag.</p><div class="metrics"><div class="metric"><span>100% occupancy event</span><b id="post100status">Waiting for full capacity</b></div><div class="metric"><span>First reached</span><b id="post100time">—</b></div><div class="metric"><span>Destination condition</span><b id="post100destination">Not reached</b></div><div class="metric"><span>Delivery progress</span><b id="post100delivery">—</b></div><div class="metric"><span>Returns recorded</span><b id="post100returns">—</b></div><div class="metric"><span>Structure observation</span><b id="post100structure">Waiting</b></div><div class="metric"><span>Unfinished inventory check</span><b id="post100inventory">Not assessed</b></div><div class="metric"><span>Next journey condition</span><b id="post100next">Waiting for destination + delivery</b></div></div><div class="muted" id="post100detail" style="margin-top:10px">Full occupancy alone does not complete a journey. John must still satisfy the existing destination and 100% delivery conditions.</div></div>
- <div class="decision" id="allTimeframePost100"><span class="pill">ALL-TIMEFRAME POST-100% LEDGER</span><p class="muted">Each timeframe is tracked independently. Completion requires its own full bag, closed-candle destination confirmation, and 100% recorded delivery.</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:650px"><thead><tr><th style="text-align:left;padding:8px">Timeframe</th><th style="text-align:left;padding:8px">Live bag</th><th style="text-align:left;padding:8px">Background bag</th><th style="text-align:left;padding:8px">Destination</th><th style="text-align:left;padding:8px">Delivery</th><th style="text-align:left;padding:8px">Background state</th></tr></thead><tbody id="allTimeframePost100Rows"></tbody></table></div></div><div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
+ <div class="decision" id="allTimeframePost100"><span class="pill">ALL-TIMEFRAME POST-100% LEDGER</span><p class="muted">Each timeframe is tracked independently. Completion requires its own full bag, closed-candle destination confirmation, and 100% recorded delivery.</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:650px"><thead><tr><th style="text-align:left;padding:8px">Timeframe</th><th style="text-align:left;padding:8px">Live bag</th><th style="text-align:left;padding:8px">Background bag</th><th style="text-align:left;padding:8px">Background amounts</th><th style="text-align:left;padding:8px">Destination</th><th style="text-align:left;padding:8px">Delivery</th><th style="text-align:left;padding:8px">Background state</th></tr></thead><tbody id="allTimeframePost100Rows"></tbody></table></div></div><div class="decision"><span class="pill">SWING STRUCTURE & ORDER-BLOCK RETURN · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Latest swing classification</span><b id="swingclass">Waiting</b></div><div class="metric"><span>Structure break level</span><b id="swingbreak">—</b></div><div class="metric"><span>Retracement from swing extreme</span><b id="swingretracement">—</b></div><div class="metric"><span>Order-block study zone</span><b id="swingorderblock">—</b></div></div><div class="muted" id="swingdetail" style="margin-top:9px">John will distinguish a confirmed break of structure from a move that did not break a confirmed swing.</div></div>
  <div class="decision"><span class="pill">UNFINISHED INVENTORY & POSSIBLE INDUCEMENT · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Inventory test status</span><b id="inventoryteststatus">Not tested</b></div><div class="metric"><span>Remaining inventory</span><b id="inventoryremaining">—</b></div><div class="metric"><span>New aligned activity since test</span><b id="inventoryactivity">—</b></div><div class="metric"><span>Continuation evidence</span><b id="inventorycontinuation">Waiting</b></div></div><div class="metrics" style="margin-top:10px"><div class="metric"><span>Liquidity evidence</span><b id="inventoryliquidity">Not observed</b></div><div class="metric"><span>Change-of-character evidence</span><b id="inventorychoch">Not observed</b></div><div class="metric"><span>Possible inducement evidence</span><b id="inventoryinducement">Not observed</b></div></div><div class="muted" id="inventorydetail" style="margin-top:9px">A rejected order-block test does not empty the bag or prove a reversal. John will preserve remaining inventory and watch for renewed activity and a confirmed continuation break.</div></div>
  <div class="decision"><span class="pill">REVERSAL & NEXT BAG · EDUCATIONAL</span><div class="metrics" style="margin-top:10px"><div class="metric"><span>Previous journey</span><b id="previousjourneystatus">—</b></div><div class="metric"><span>Reversal status</span><b id="reversalstatus">Not assessed</b></div><div class="metric"><span>New orders collected</span><b id="nextbagoccupancy">—</b><small id="nextbagorigin">Waiting for previous journey completion</small><div class="bar"><i id="nextbagbar"></i></div></div><div class="metric"><span>Next bag capacity</span><b id="nextbagcapacity">—</b><small id="nextbagremaining">New capacity is measured separately</small></div></div><div class="muted" id="reversalreason" style="margin-top:9px">A full previous bag does not itself prove a reversal. New opposing flow and completed-candle structure must be observed.</div></div>
  <div class="decision"><span class="pill" id="mode">ANALYSING</span><p><strong id="action">John is reading live orders…</strong></p><div class="muted" id="reason">The model updates from price, trades and visible order-book depth.</div></div>
@@ -748,22 +748,31 @@ function journeyProgress(){
  return {distance,time,total:distance};
 }
 function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
- $("mode").textContent="WAITING · NO ACTIVE JOURNEY";
+ const bgJourney=state.backgroundJohn?.journey||null;
+ const bgCapacity=Number(bgJourney?.capacity)||0;
+ const bgBag=Number(bgJourney?.bag)||0;
+ const showBackground=(!state.journey||!(Number(state.capacity)>0))&&bgCapacity>0;
+ const displayBag=showBackground?bgBag:state.bag;
+ const displayCapacity=showBackground?bgCapacity:state.capacity;
+ const displayRaw=showBackground?(Number(bgJourney?.rawBag)||0):state.rawBag;
+ const displayDelivery=showBackground?(Number(bgJourney?.deliveryNotional)||0):state.deliveryNotional;
+ const displayReturns=showBackground?(Number(bgJourney?.returnNotional)||0):state.returnNotional;
+ $("mode").textContent="WAITING · NO ACTIVE LIVE JOURNEY";
  $("action").textContent=message;
  $("reason").textContent=assessment&&assessment.ready
   ?"Market evidence is available, but John has not started a journey. The model also needs visible opposing CEX depth before locking a new bag capacity. Current reading: "+(assessment.direction===1?"buyers":assessment.direction===-1?"sellers":"mixed")+"."
   :"Waiting for enough completed candles, live trades and visible order-book depth. No journey or reversal is being assumed.";
- $("bag").textContent=fmtUSD(state.bag);
- $("bagorigin").textContent="Bag source: no active journey";
- $("bagdetail").textContent=fmtUSD(state.bag)+" occupied · "+fmtUSD(state.capacity)+" total capacity";
- $("capacity").textContent=fmtUSD(state.capacity);
- $("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
- $("remainingcapacitydetail").textContent=fmtUSD(Math.max(0,state.capacity-state.bag))+" remaining";
+ $("bag").textContent=fmtUSD(displayBag);
+ $("bagorigin").textContent=showBackground?"Server background candle estimate · separate from live trade ledger":"Bag source: no active live journey";
+ $("bagdetail").textContent=fmtUSD(displayBag)+" occupied · "+fmtUSD(displayCapacity)+" total capacity"+(showBackground?" · server estimate":"");
+ $("capacity").textContent=fmtUSD(displayCapacity);
+ $("remainingcapacity").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag));
+ $("remainingcapacitydetail").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag))+" remaining"+(showBackground?" · server estimate":"");
  $("capacitylabel").textContent="Journey capacity (locked)";
  $("depthstatus").textContent=state.globalSnapshotsReady?"Visible depth received · waiting for a supported journey direction":"Waiting for supported CEX order-book depth";
- $("collectiontotal").textContent=fmtUSD(state.rawBag);
- $("deliverytotal").textContent=fmtUSD(state.deliveryNotional);
- $("returntotal").textContent=fmtUSD(state.returnNotional);
+ $("collectiontotal").textContent=fmtUSD(displayRaw);
+ $("deliverytotal").textContent=fmtUSD(displayDelivery);
+ $("returntotal").textContent=fmtUSD(displayReturns);
  $("destinationmarket").textContent="—";
  $("destinationdetail").textContent="John has no active destination yet";
  $("journeyprogress").textContent="0%";
@@ -775,7 +784,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("demand").textContent=z?fmt(z.d):"—";
  $("supply").textContent=z?fmt(z.s):"—";
  $("previousjourneystatus").textContent="No active journey";
- $("inventoryteststatus").textContent=state.inventoryTest?.status||"No active journey";$("inventoryremaining").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Waiting";$("inventorydetail").textContent=state.inventoryTest?"Saved unfinished-inventory observation is retained for this market and timeframe.":"John will monitor unfinished inventory after an order-block test during an active journey.";
+ $("inventoryteststatus").textContent=state.inventoryTest?.status||"No active journey";$("inventoryremaining").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag));$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Waiting";$("inventorydetail").textContent=state.inventoryTest?"Saved unfinished-inventory observation is retained for this market and timeframe.":"John will monitor unfinished inventory after an order-block test during an active journey.";
  const nb=state.nextBag;
  $("reversalstatus").textContent=nb?(nb.status||"OBSERVING"):"Not assessed";
  $("reversalreason").textContent=nb?"The previous journey has completed. Reversal is checked separately from collection and must be confirmed by completed-candle structure and timeframe evidence.":"A reversal cannot be assessed until a previous journey has completed.";
@@ -1052,9 +1061,11 @@ function renderAllTimeframePost100(){
   const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+"%"):(nb&&nb.capacity>0?(Math.min(100,Number(nb.occupancy||0)/Number(nb.capacity)*100).toFixed(1)+"% next bag"):"Waiting");
   const dest=j?.destinationReached?"Reached":j?"Pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
+  const remainingAmount=j&&cap>0?Math.max(0,cap-bag):0;
+  const amountText=j&&cap>0?fmtUSD(bag)+" occupied / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining":nb&&Number(nb.capacity)>0?fmtUSD(Number(nb.occupancy)||0)+" collected / "+fmtUSD(Number(nb.capacity)||0)+" next-bag capacity":"—";
   const status=bg.status||j?.status||nb?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized");
   const tr=document.createElement("tr");
-  for(const v of [tf,liveText,bagText,dest,deliveryText,status]){
+  for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
    const td=document.createElement("td");td.textContent=v;td.style.padding="8px";td.style.borderTop="1px solid #263852";tr.appendChild(td);
   }
   host.appendChild(tr);
