@@ -363,7 +363,7 @@ async function recordBackgroundTimeframes() {
       // A user-approved fresh reset is seeded from the active timeframe's own
       // strong-zone swing. The fetched history is consumed once, not replayed
       // again as fresh volume after seeding.
-      if(bg.journey?.status==="FRESH BAG · $0 COLLECTED"&&!bg.swingSeedVersion){
+      if(bg.resetAt&&!bg.swingSeedVersion){
         const seeded=seedJourneyFromSwing(candles);
         if(seeded){
           bg.journey=seeded;
