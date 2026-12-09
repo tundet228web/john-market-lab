@@ -148,6 +148,9 @@ main#dashboardPage{margin-left:238px}
     <div class="metric"><span>Three-candle estimated range</span><b id="forwardRange">—</b><small id="forwardHorizon">Range is conditional, not a promise.</small></div>
     <div class="metric"><span>Center estimate</span><b id="forwardCenter">—</b><small id="forwardValidUntil">—</small></div>
     <div class="metric"><span>Recent context</span><b id="forwardContext">—</b><small id="forwardFlow">Buyer/seller activity is estimated from completed candle data.</small></div>
+    <div class="metric"><span>Take profit · projected boundary</span><b id="forwardTakeProfit">—</b><small id="forwardTakeProfitNote">Directional projection only.</small></div>
+    <div class="metric"><span>Stop loss · hypothetical risk boundary</span><b id="forwardStopLoss">—</b><small id="forwardStopLossNote">Educational reference, not an order instruction.</small></div>
+    <div class="metric"><span>Invalidation · scenario no longer holds</span><b id="forwardInvalidation">—</b><small id="forwardInvalidationNote">Completed-candle condition.</small></div>
    </div>
    <p class="muted" id="forwardDisclaimer" style="margin-top:10px">No scenario is available yet. Waiting for the background model to process enough completed candles.</p>
   </div>
@@ -613,6 +616,7 @@ async function refreshForwardScenario(){
    put("forwardPressure","Waiting for enough completed candles");put("forwardRange","—");put("forwardCenter","—");
    put("forwardContext","—");put("forwardHorizon","No three-candle scenario has been saved yet.");
    put("forwardValidUntil","—");put("forwardFlow","This timeframe is processed independently.");
+   put("forwardTakeProfit","—");put("forwardStopLoss","—");put("forwardInvalidation","Not established");
    put("forwardDisclaimer","John needs at least 16 valid completed candles before it can create a forward scenario. Old saved readings are not substituted.");
    if(status)status.textContent="No current forward scenario is saved for "+symbol+" "+tf+" yet.";
    return;
@@ -628,6 +632,22 @@ async function refreshForwardScenario(){
   put("forwardValidUntil","Scenario horizon ends around "+new Date(scenario.validUntil).toLocaleString());
   put("forwardContext","Trend "+(scenario.evidence?.trendAgreement?"consistent":"not confirmed"));
   put("forwardFlow","Estimated buyer share "+(Number(evidence.buyerShare)*100).toFixed(1)+"% · flow "+(evidence.flowCorroboratesTrend?"supports recent trend":"does not confirm recent trend"));
+  const directional=scenario.pressure==="upward_pressure"||scenario.pressure==="downward_pressure";
+  const bullish=scenario.pressure==="upward_pressure";
+  const asOf=Number(scenario.asOfPrice),atr=Number(scenario.atrEstimate),support=Number(scenario.recentSupport),resistance=Number(scenario.recentResistance);
+  if(directional&&asOf>0&&atr>0){
+   put("forwardTakeProfit",money(bullish?range.high:range.low));
+   put("forwardTakeProfitNote","Outer edge of the three-candle projection; not a promised outcome.");
+   put("forwardStopLoss",money(bullish?Math.max(0,asOf-atr):asOf+atr));
+   put("forwardStopLossNote","Illustrative one-ATR risk boundary; not an execution instruction.");
+   const invalid=bullish?support:resistance;
+   put("forwardInvalidation",Number.isFinite(invalid)&&invalid>0?money(invalid):"Not established");
+   put("forwardInvalidationNote",Number.isFinite(invalid)&&invalid>0?(bullish?"Weakened if a completed candle closes below recent support.":"Weakened if a completed candle closes above recent resistance."):"No reliable structural level in available history.");
+  }else{
+   put("forwardTakeProfit","Not set");put("forwardTakeProfitNote","Mixed conditions; no confirmed directional projection.");
+   put("forwardStopLoss","Not set");put("forwardStopLossNote","No risk boundary is shown without directional agreement.");
+   put("forwardInvalidation","Directional evidence lost");put("forwardInvalidationNote","A confirmed trend and matching flow are needed for directional levels.");
+  }
   const validation=evaluation.evaluatedCount
    ?" · Earlier scenarios evaluated: "+evaluation.evaluatedCount+" · range contained "+(evaluation.rangeContainmentRate*100).toFixed(1)+"%"
    :" · Accuracy review begins after future candles complete the forecast horizon.";
@@ -635,7 +655,7 @@ async function refreshForwardScenario(){
   if(status)status.textContent="Latest server-generated forward scenario loaded. It was created at the last processed completed candle.";
  }catch(error){
   if(request!==forwardScenarioRequest)return;
-  put("forwardPressure","Scenario unavailable");put("forwardRange","—");put("forwardCenter","—");
+  put("forwardPressure","Scenario unavailable");put("forwardRange","—");put("forwardCenter","—");put("forwardTakeProfit","—");put("forwardStopLoss","—");put("forwardInvalidation","—");
   put("forwardDisclaimer","Could not load the current server scenario: "+error.message);
   if(status)status.textContent="Could not load a current scenario for "+symbol+" "+tf+".";
  }
