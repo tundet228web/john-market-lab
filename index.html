@@ -777,7 +777,7 @@ function journeyProgress(){
 }
 function estimateCapacityDestination(direction,capacity){
  const cap=Math.max(0,Number(capacity)||0),price=Number(state.price)||0;
- if(!cap||!price)return {price:null,available:0,matched:false,projected:false};
+ if(!cap||!price)return {price:null,available:0,matched:false,projected:false,venues:0};
  const side=direction===1?"asks":"bids";
  const books=[state.book,venueState.bybitBook,venueState.okxBook].filter(book=>book&&Array.isArray(book[side]));
  const byPrice=new Map();
@@ -789,12 +789,12 @@ function estimateCapacityDestination(direction,capacity){
   byPrice.set(p,(byPrice.get(p)||0)+p*q);
  }
  const levels=[...byPrice.entries()].map(([price,notional])=>({price,notional})).sort((a,b)=>direction===1?a.price-b.price:b.price-a.price);
- if(!levels.length)return {price:null,available:0,matched:false,projected:false,reason:"No eligible opposing order-book levels"};
+ if(!levels.length)return {price:null,available:0,matched:false,projected:false,venues:books.length,reason:"No eligible opposing order-book levels"};
  let cumulative=0;
- for(const level of levels){cumulative+=level.notional;if(cumulative>=cap)return {price:level.price,available:cumulative,matched:true,projected:false};}
+ for(const level of levels){cumulative+=level.notional;if(cumulative>=cap)return {price:level.price,available:cumulative,matched:true,projected:false,venues:books.length};}
  // Never extrapolate price beyond the furthest visible order-book level.
  // If visible liquidity cannot cover the whole bag, a destination is not supported by the data.
- return {price:null,available:cumulative,matched:false,projected:false,reason:"Visible opposing liquidity is smaller than the next bag capacity"};
+ return {price:null,available:cumulative,matched:false,projected:false,venues:books.length,reason:"Visible opposing liquidity is smaller than the next bag capacity"};
 }
 function renderNextBagActivity(nb){
  const host=$("nextbagactivity");if(!host)return;
