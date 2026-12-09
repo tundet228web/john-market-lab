@@ -140,8 +140,8 @@ main#dashboardPage{margin-left:238px}
  <h2>What John is doing now</h2>
  <div class="metrics">
   <div class="metric"><span>John's background tracking · all timeframes</span><b id="backgroundrecord">Checking saved candles…</b><small id="backgroundrecorddetail">Supabase keeps the candle-based John research engine running for every supported timeframe, even when this page is closed.</small></div>
-  <div class="metric"><span>Past market data review</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Historical candle estimates, separate from live bag occupancy.</small></div>
-  <div class="metric"><span>Estimated starting amount from past data</span><b id="baselineoccupancy">Calculating from selected timeframe…</b><small id="baselinedetail">A separate historical estimate. It is not live-collected inventory and does not fill the live bag.</small><div class="bar"><i id="baselinebar"></i></div></div>
+  <div class="metric"><span>Past market data review</span><b id="replaystatus">Loading saved replay…</b><small id="replaydetail">Estimates from past candles. These do not add to the live bag.</small></div>
+  <div class="metric"><span>Estimated starting amount from past data</span><b id="baselineoccupancy">Calculating from selected timeframe…</b><small id="baselinedetail">This is an estimate from past price data. It is not part of the live bag.</small><div class="bar"><i id="baselinebar"></i></div></div>
   <div class="metric"><span>Trading value in past data</span><b id="replayvolume">—</b><small id="replayvolumeDetail">Waiting for saved replay data.</small></div>
   <div class="metric"><span>Estimated share of past buying activity</span><b id="replaybuyshare">—</b><small id="replayflowdetail">Derived from Binance candle aggregates; not complete order flow.</small></div>
   <div class="metric"><span>Past price candles checked</span><b id="replaybars">—</b><small id="replayrange">Replay period not loaded.</small></div>
@@ -308,18 +308,18 @@ function swingStructureAnalysis(direction,candles=closedCandles()){
  }else{
   for(const pivot of lows){for(let k=pivot.i+3;k<c.length;k++){if(c[k].c<pivot.p){const origin=highs.filter(x=>x.i<pivot.i).at(-1);if(!origin)continue;const priorBull=[];for(let n=origin.i+1;n<k;n++)if(c[n].c>c[n].o)priorBull.push({i:n,low:Math.min(c[n].o,c[n].c),high:c[n].h});const ob=priorBull.at(-1)||{i:origin.i,low:c[origin.i].o,high:c[origin.i].h};const extreme=Math.min(...c.slice(k).map(x=>x.l));const displacement=origin.p-extreme;const strong=c[k].c<pivot.p-atr*.1&&displacement>=atr*1.25;const candidate={direction,breakLevel:pivot.p,breakIndex:k,origin:origin.p,extreme,ob,atr,strong,displacement};if(!event||candidate.breakIndex>event.breakIndex)event=candidate;break;}}}
  }
- if(!event)return {classification:"NO CONFIRMED BOS",breakLevel:null,retracement:null,ob:null,detail:"Price has moved, but no completed candle has closed beyond a confirmed two-sided swing pivot in this direction. Treat the move as weak/unconfirmed."};
+ if(!event)return {classification:"No confirmed trend change",breakLevel:null,retracement:null,ob:null,detail:"Price has moved, but no completed candle has closed beyond a confirmed two-sided swing pivot in this direction. Treat the move as weak/unconfirmed."};
  const now=state.price||c.at(-1).c;
  const denominator=direction===1?event.extreme-event.ob.high:event.ob.low-event.extreme;
  const retracement=denominator>0?(direction===1?(event.extreme-now)/denominator:(now-event.extreme)/denominator)*100:null;
- return {...event,classification:event.strong?"STRONG BOS":"WEAK BOS",retracement:Number.isFinite(retracement)?clamp(retracement,0,200):null,
- detail:(event.strong?"A completed candle broke confirmed structure with meaningful displacement.":"A structure break occurred, but displacement did not meet the strong-swing threshold.")+" Retracement is measured from the post-break extreme toward the last opposing candle (the order-block study zone)."};
+ return {...event,classification:event.strong?"Strong trend break":"Weak trend break",retracement:Number.isFinite(retracement)?clamp(retracement,0,200):null,
+ detail:(event.strong?"A completed candle moved clearly beyond an important recent price level.":"Price moved beyond a recent level, but the move was not strong enough to count as a strong break.")+" The pullback is measured from the latest high or low toward the last candle moving the other way. This helps mark a possible return area."};
 }
 function updateUnfinishedInventoryTest(j,closed){
  const remaining=Math.max(0,state.capacity-state.bag),incomplete=state.capacity>0&&state.bag<state.capacity*.999;
  let test=state.inventoryTest;
  const swing=swingStructureAnalysis(j.direction,closed),last=closed.at(-1);
- if(!incomplete){$("inventoryteststatus").textContent="No unfinished inventory";$("inventoryremaining").textContent=fmtUSD(remaining);$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Not applicable";$("inventorydetail").textContent="The current bag is full or no locked capacity is available. Destination and order-block tests are monitored only while inventory remains.";return;}
+ if(!incomplete){$("inventoryteststatus").textContent="No orders left to collect";$("inventoryremaining").textContent=fmtUSD(remaining);$("inventoryactivity").textContent="—";$("inventorycontinuation").textContent="Not applicable";$("inventorydetail").textContent="The current bag is full or no locked capacity is available. Destination and order-block tests are monitored only while inventory remains.";return;}
  // A completed candle reaching the locked destination while capacity remains
  // creates a persistent destination event; it never completes or resets the bag.
  const destinationTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice);
@@ -333,7 +333,7 @@ function updateUnfinishedInventoryTest(j,closed){
   const touched=last.l<=swing.ob.high&&last.h>=swing.ob.low;
   const sameZone=!test||Math.abs(test.zoneLow-swing.ob.low)/Math.max(1,swing.ob.low)>.0005||Math.abs(test.zoneHigh-swing.ob.high)/Math.max(1,swing.ob.high)>.0005;
   if(touched&&(!test||sameZone)){
-   test={type:"ORDER_BLOCK",zoneLow:swing.ob.low,zoneHigh:swing.ob.high,touchedAt:last.t,status:"ORDER BLOCK TESTED · BAG INCOMPLETE",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:swing.breakLevel,createdAt:Date.now()};
+   test={type:"ORDER_BLOCK",zoneLow:swing.ob.low,zoneHigh:swing.ob.high,touchedAt:last.t,status:"Price tested the area · bag is not full",rawAtTouch:state.rawBag,continuationAt:null,breakLevel:swing.breakLevel,createdAt:Date.now()};
    state.inventoryTest=test;
    log("Possible return area tested while the bag was incomplete. Remaining inventory is preserved; no reversal or completion is assumed.");
   }
@@ -356,11 +356,11 @@ function updateUnfinishedInventoryTest(j,closed){
   if(recent.length&&prior.length>=5){
    const last=recent.at(-1),priorHigh=Math.max(...prior.map(c=>c.h)),priorLow=Math.min(...prior.map(c=>c.l));
    const sweptHigh=last.h>priorHigh&&last.c<priorHigh,sweptLow=last.l<priorLow&&last.c>priorLow;
-   if((j.direction===1&&sweptHigh)||(j.direction===-1&&sweptLow))liquidityEvidence="Possible sweep + reclaim";
+   if((j.direction===1&&sweptHigh)||(j.direction===-1&&sweptLow))liquidityEvidence="Price moved past a level, then returned";
    const structure=recent.slice(-6,-1);
    if(structure.length>=3){
     const bearishBreak=last.c<Math.min(...structure.map(c=>c.l)),bullishBreak=last.c>Math.max(...structure.map(c=>c.h));
-    if((j.direction===1&&bearishBreak)||(j.direction===-1&&bullishBreak))chochEvidence="Opposing structure break";
+    if((j.direction===1&&bearishBreak)||(j.direction===-1&&bullishBreak))chochEvidence="Price may be changing direction";
    }
   }
   const elapsed=Math.max(60000,Date.now()-test.touchedAt),windowStart=Date.now()-elapsed;
@@ -370,15 +370,15 @@ function updateUnfinishedInventoryTest(j,closed){
   const afterNotional=afterTrades.filter(destinationFlow).reduce((a,t)=>a+t.p*t.q,0);
   const beforeNotional=beforeTrades.filter(destinationFlow).reduce((a,t)=>a+t.p*t.q,0);
   const afterCount=afterTrades.filter(destinationFlow).length;
-  if(afterCount>=3&&afterNotional>Math.max(beforeNotional*1.5,0))inducementEvidence="Increased destination-side activity";
+  if(afterCount>=3&&afterNotional>Math.max(beforeNotional*1.5,0))inducementEvidence="More activity near the target area";
  }
  $("inventoryliquidity").textContent=liquidityEvidence;
  $("inventorychoch").textContent=chochEvidence;
  $("inventoryinducement").textContent=inducementEvidence;
- $("inventoryteststatus").textContent=test?(test.status||"ORDER BLOCK TESTED · BAG INCOMPLETE"):"Not tested";
+ $("inventoryteststatus").textContent=test?(test.status||"Price tested the area · bag is not full"):"Not tested";
  $("inventoryremaining").textContent=fmtUSD(remaining)+" · "+(state.capacity?(remaining/state.capacity*100).toFixed(1)+"% of capacity":"");
  $("inventoryactivity").textContent=test?fmtUSD(activity):"—";
- $("inventorycontinuation").textContent=test&&test.status&&test.status.includes("CONTINUATION")?"Confirmed on selected timeframe":test?"Not confirmed":"Waiting for order-block test";
+ $("inventorycontinuation").textContent=test&&test.status&&test.status.includes("CONTINUATION")?"Confirmed on this chart timeframe":test?"Not confirmed yet":"Waiting for price to test the area";
  $("inventorydetail").textContent=test
   ?(test.type==="DESTINATION"?"Destination "+fmt(test.destinationPrice)+" was reached with an incomplete bag. ":"Possible return area "+fmt(test.zoneLow)+"–"+fmt(test.zoneHigh)+" was tested while inventory remained. ")+(j.direction===1?"John was heading to supply (S), where seller-side inducement may be relevant. ":"John was heading to demand (D), where buyer-side inducement may be relevant. ")+(test.continuationAt?"A later completed candle supports continuation in John's original direction. ":"The bag remains incomplete; destination contact does not complete or reset the journey. ")+"Evidence is tracked separately: liquidity = "+liquidityEvidence+"; CHoCH = "+chochEvidence+"; inducement = "+inducementEvidence+". These are pattern flags, not proof that unfinished inventory caused the move. Remaining inventory is preserved at "+fmtUSD(remaining)+"."
   :"No qualifying destination or order-block test recorded for this journey. Remaining inventory stays "+fmtUSD(remaining)+". A later D/S-zone test will be assessed for a possible liquidity sweep, opposing structure break, or increased destination-side activity; none is assumed in advance.";
@@ -655,7 +655,7 @@ function draw(){
  if(p&&p.price){const py=y(p.price);ctx.strokeStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.setLineDash([4,5]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(w-55,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=p.direction===1?"#f2c66d":"#69a7ff";ctx.fillText("SAVED SCENARIO · "+p.zone,8,Math.max(14,py-10));ctx.lineWidth=1;}
  const drawBlock=(zone,label,color,fill)=>{if(!zone)return;const top=y(zone.high),bottom=y(zone.low),yt=Math.min(top,bottom),height=Math.max(3,Math.abs(bottom-top));ctx.fillStyle=fill;ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle=color;ctx.setLineDash([4,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle=color;ctx.font="bold 13px system-ui";ctx.fillText(label,8,Math.max(15,yt-5));ctx.font="11px system-ui";};drawBlock(demandOrderBlockLevels,"D","#24d69a","rgba(36,214,154,.12)");drawBlock(supplyOrderBlockLevels,"S","#f2c66d","rgba(242,198,109,.12)");if(chartScenarioLevels&&Number.isFinite(chartScenarioLevels.invalidation)){const recent=closedCandles().slice(-14);const atr=recent.length>1?recent.slice(1).reduce((sum,v,i)=>sum+Math.max(v.h-v.l,Math.abs(v.h-recent[i].c),Math.abs(v.l-recent[i].c)),0)/(recent.length-1):0;const halfWidth=Math.max(atr*.15,state.price*.0005);const upper=chartScenarioLevels.invalidation+halfWidth,lower=chartScenarioLevels.invalidation-halfWidth,top=y(upper),bottom=y(lower),yt=Math.min(top,bottom),height=Math.max(4,Math.abs(bottom-top));ctx.fillStyle="rgba(255,100,124,.18)";ctx.fillRect(0,yt,w-55,height);ctx.strokeStyle="#ff647c";ctx.setLineDash([3,4]);ctx.strokeRect(0,yt,w-55,height);ctx.setLineDash([]);ctx.fillStyle="#ff647c";ctx.font="bold 13px system-ui";ctx.fillText("IZ",8,Math.max(15,yt-5));ctx.font="11px system-ui";}const z=zoneLevels();if(z){ctx.setLineDash([5,4]);ctx.strokeStyle="#69a7ff";ctx.beginPath();ctx.moveTo(0,y(z.d));ctx.lineTo(w,y(z.d));ctx.stroke();ctx.fillStyle="#69a7ff";ctx.fillText("D",8,Math.max(14,y(z.d)-7));ctx.strokeStyle="#f2c66d";ctx.beginPath();ctx.moveTo(0,y(z.s));ctx.lineTo(w,y(z.s));ctx.stroke();ctx.fillStyle="#f2c66d";ctx.fillText("S",8,Math.max(14,y(z.s)-7));ctx.setLineDash([]);}if(chartScenarioLevels){const refs=[["OBS",chartScenarioLevels.observation,"#69a7ff"],["DST",chartScenarioLevels.objective,"#24d69a"]];refs.forEach(([label,value,color])=>{if(!Number.isFinite(value))return;const yy=y(value);ctx.strokeStyle=color;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w-55,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label+" · "+fmt(value),8,Math.max(13,yy-7));});}
  c.forEach((v,i)=>{const xx=x(i),up=v.c>=v.o,col=up?"#24d69a":"#ff647c";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(xx+step*.45,y(v.h));ctx.lineTo(xx+step*.45,y(v.l));ctx.stroke();const top=y(Math.max(v.o,v.c)),bot=y(Math.min(v.o,v.c));ctx.fillRect(xx+step*.15,top,Math.max(2,step*.6),Math.max(1,bot-top));});
- if(state.targetPrice&&state.journey){const ty=y(state.targetPrice);ctx.strokeStyle="#f2c66d";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-55,ty);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#f2c66d";ctx.fillText("JOHN → "+(state.journey.direction===1?"SELLERS":"BUYERS"),8,Math.max(13,ty-7));ctx.beginPath();ctx.moveTo(w-70,ty);ctx.lineTo(w-58,ty-6);ctx.lineTo(w-58,ty+6);ctx.closePath();ctx.fill();}
+ if(state.targetPrice&&state.journey){const ty=y(state.targetPrice);ctx.strokeStyle="#f2c66d";ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(0,ty);ctx.lineTo(w-55,ty);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#f2c66d";ctx.fillText("JOHN → "+(state.journey.direction===1?"Sellers":"Buyers"),8,Math.max(13,ty-7));ctx.beginPath();ctx.moveTo(w-70,ty);ctx.lineTo(w-58,ty-6);ctx.lineTo(w-58,ty+6);ctx.closePath();ctx.fill();}
  if(state.price){ctx.strokeStyle="#fff";ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(state.price));ctx.lineTo(w-55,y(state.price));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#fff";ctx.fillText(fmt(state.price),w-52,y(state.price)-5);}
 }
 function ema(values,period){if(values.length<period)return null;const k=2/(period+1);let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
@@ -675,7 +675,7 @@ function assessMarketDirection(){
 }
 function updateOutlook(){
  const a=assessMarketDirection();
- if(!a.ready){$("outlook").textContent="Waiting for completed candles";$("outlookreason").textContent=a.factors.join(". ");return;}
+ if(!a.ready){$("outlook").textContent="Waiting for candles to close";$("outlookreason").textContent=a.factors.join(". ");return;}
  const label=a.direction===1?"Bullish conditions":a.direction===-1?"Bearish conditions":"Mixed / no clear direction";
  $("outlook").textContent=label;
  const john=state.journey?(state.journey.direction===1?"John is locked toward supply.": "John is locked toward demand."):"John has not started a journey.";
@@ -766,7 +766,7 @@ function renderNextBagActivity(nb){
   const zoneReady=!!(nb.collectionZone&&Number.isFinite(Number(nb.collectionZone.low))&&Number.isFinite(Number(nb.collectionZone.high)));
   const progress=capacity>0?Math.min(99.5,collected/capacity*100):0;
   const remaining=capacity>0?Math.max(0,capacity-collected):0;
-  status.textContent=(zoneReady?"NEXT BAG COLLECTION ACTIVE":"NEXT BAG STARTED · WAITING FOR COLLECTION ZONE")+" · "+fmtUSD(collected)+" collected of "+(capacity>0?fmtUSD(capacity):"pending estimate")+" · "+progress.toFixed(1)+"% of current estimate · "+(capacity>0?fmtUSD(remaining)+" estimated to go":"waiting for capacity estimate")+" · the bag has a fixed size";
+  status.textContent=(zoneReady?"John is collecting orders":"John is waiting for a collection area")+" · "+fmtUSD(collected)+" collected of "+(capacity>0?fmtUSD(capacity):"pending estimate")+" · "+progress.toFixed(1)+"% of current estimate · "+(capacity>0?fmtUSD(remaining)+" estimated to go":"waiting for capacity estimate")+" · the bag has a fixed size";
   status.style.fontWeight="700";
   host.appendChild(status);
   const track=document.createElement("div");
@@ -834,7 +834,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("remainingcapacity").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag));
  $("remainingcapacitydetail").textContent=fmtUSD(Math.max(0,displayCapacity-displayBag))+" remaining"+(showBackground?" · server estimate":"");
  $("capacitylabel").textContent="John's bag target (locked)";
- $("depthstatus").textContent=state.globalSnapshotsReady?"Visible depth received · waiting for a supported journey direction":"Waiting for supported CEX order-book depth";
+ $("depthstatus").textContent=state.globalSnapshotsReady?"Buy and sell order data received · waiting for a clear direction":"Waiting for exchange buy and sell order data";
  $("collectiontotal").textContent=fmtUSD(displayRaw);
  $("deliverytotal").textContent=fmtUSD(displayDelivery);
  $("returntotal").textContent=fmtUSD(displayReturns);
@@ -844,7 +844,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("journeydetail").textContent="Waiting for John to begin";
  $("journeyeta").textContent="—";
  $("journeyetadetail").textContent="ETA becomes available after a journey starts.";
- $("pressure").textContent=assessment&&assessment.ready?(assessment.direction===1?"BUYERS":assessment.direction===-1?"SELLERS":"BALANCED"):"—";
+ $("pressure").textContent=assessment&&assessment.ready?(assessment.direction===1?"Buyers":assessment.direction===-1?"Sellers":"Buying and selling are balanced"):"—";
  $("pressdetail").textContent=f&&d?"Market score "+assessment.score.toFixed(2)+" · taker buy share "+(f.ratio*100).toFixed(0)+"% · visible CEX venues "+d.venues:"Waiting for trades and depth";
  $("demand").textContent=z?fmt(z.d):"—";
  $("supply").textContent=z?fmt(z.s):"—";
@@ -876,7 +876,7 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("nextbagremaining").textContent=nb?.isCurrentJourney?fmtUSD(nb.remaining)+" remaining · "+(nb.capacity>0?(nb.occupancy/nb.capacity*100).toFixed(1):"0.0")+"% occupied":nb&&nb.status==="100% · REVERSAL CONFIRMED"?"John confirmed the change. The new journey starts with an empty bag.":nb&&nb.capacity>0?fmtUSD(Math.max(0,nb.capacity-nb.occupancy))+" remaining · fixed bag size":"Waiting for a capacity estimate";
  $("nextbagbar").style.width=nb&&nb.capacity>0?(nb.isCurrentJourney?Math.min(100,nb.occupancy/nb.capacity*100)+"%":nb.status==="100% · REVERSAL CONFIRMED"?"100%":Math.min(99.5,nb.occupancy/nb.capacity*100)+"%"):"0%";
  renderNextBagActivity(nb);
- const sw=swingStructureAnalysis(assessment&&assessment.direction?assessment.direction:0);swingOrderBlockLevels=sw&&sw.ob?{low:sw.ob.low,high:sw.ob.high,direction:sw.direction}:null;$("swingclass").textContent=sw?sw.classification:"Waiting for structure";$("swingbreak").textContent=sw&&sw.breakLevel?fmt(sw.breakLevel):"No confirmed break";$("swingretracement").textContent=sw&&sw.retracement!==null?sw.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=sw&&sw.ob?fmt(sw.ob.low)+" – "+fmt(sw.ob.high):"Not identified";$("swingdetail").textContent=sw?sw.detail:"Waiting for enough closed candles and a directional swing.";
+ const sw=swingStructureAnalysis(assessment&&assessment.direction?assessment.direction:0);swingOrderBlockLevels=sw&&sw.ob?{low:sw.ob.low,high:sw.ob.high,direction:sw.direction}:null;$("swingclass").textContent=sw?sw.classification:"Waiting for enough price data";$("swingbreak").textContent=sw&&sw.breakLevel?fmt(sw.breakLevel):"No clear break yet";$("swingretracement").textContent=sw&&sw.retracement!==null?sw.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=sw&&sw.ob?fmt(sw.ob.low)+" – "+fmt(sw.ob.high):"Not identified";$("swingdetail").textContent=sw?sw.detail:"Waiting for enough closed candles and a directional swing.";
 }
 function calculateHistoricalBaseline(){
  const c=closedCandles().slice(-180),windowSize=12;
@@ -927,14 +927,14 @@ function renderHistoricalBaseline(){
 }
 function renderBackgroundRecorder(){
  const r=state.backgroundRecorder,bg=state.backgroundJohn;
- if(!r){$("backgroundrecord").textContent="Waiting for server record";$("backgroundrecorddetail").textContent="The Supabase worker records candles and maintains a separate background John estimate for all supported timeframes.";return;}
+ if(!r){$("backgroundrecord").textContent="Waiting for server record";$("backgroundrecorddetail").textContent="Background tracking saves price candles and keeps a separate estimate for every timeframe.";return;}
  const count=Number(r.recordedCandles)||0;
  const last=r.closeTime?new Date(r.closeTime).toLocaleString():"Waiting for first close";
  const j=bg?.journey,cap=Number(j?.capacity)||0,bag=Number(j?.bag)||0;
  const bagText=j&&cap>0?" · Background tracking "+Math.min(100,bag/cap*100).toFixed(1)+"%":"";
  const engine=bg?.status||"Initializing background engine";
  $("backgroundrecord").textContent=count.toLocaleString()+" candles archived · "+engine;
- $("backgroundrecorddetail").textContent="Latest closed candle: "+last+" · Server check: "+(r.recordedAt?new Date(r.recordedAt).toLocaleTimeString():"—")+bagText+" · OHLCV estimate, separate from live trade/order-book calculations.";
+ $("backgroundrecorddetail").textContent="Latest completed candle: "+last+" · Server check: "+(r.recordedAt?new Date(r.recordedAt).toLocaleTimeString():"—")+bagText+" · Estimate from candle data. This is separate from live trades and visible orders.";
 }
 function renderHistoricalReplay(){
  const r=state.historicalReplay;
@@ -954,7 +954,7 @@ function renderHistoricalReplay(){
  put("replayvolume",fmtUSD(quote));
  put("replayvolumeDetail","Base volume: "+base.toLocaleString(undefined,{maximumFractionDigits:4}));
  put("replaybuyshare",share===null?"—":share.toFixed(1)+"%");
- put("replayflowdetail","Estimated taker-buy share from candle aggregates; not full exchange order flow.");
+ put("replayflowdetail","Estimated share of buying from candle data. It does not include every exchange order.");
  put("replaybars",bars.toLocaleString());
  put("replayrange",(r.replayFrom?new Date(r.replayFrom).toLocaleDateString():"")+" – "+(r.replayTo?new Date(r.replayTo).toLocaleDateString():""));
 }
@@ -1018,7 +1018,7 @@ function evaluate(){
   nb.occupancy=Math.min(fixedCapacity,Number(nb.raw)||0);
   nb.raw=nb.occupancy;
   nb.remaining=Math.max(0,fixedCapacity-nb.occupancy);
-  nb.status=nb.remaining<=0?"BAG FULL · WAITING FOR REVERSAL":"COLLECTING · FIXED CAPACITY";
+  nb.status=nb.remaining<=0?"Bag is full · waiting for a confirmed change":"COLLECTING · FIXED CAPACITY";
  }
  const progress=journeyProgress();
  updateUnfinishedInventoryTest(j,closedCandles());
@@ -1037,10 +1037,10 @@ function evaluate(){
  const full=state.capacity>0&&reached&&bagFull;
  if(bagFull)sendJourneyTelegramAlert("capacity",j);
  let action="John is collecting orders while travelling toward the "+state.target+" zone";
- let reason="Locked capacity is calibrated from this timeframe’s historical directional-volume replay and visible CEX depth. Current occupancy increases from qualifying live executed trades only; distance to target does not artificially throttle it. Destination confirmation still requires a fully closed candle on the selected timeframe.";
+ let reason="John estimates the bag size using past price activity and visible exchange orders. The collected amount rises only when eligible live trades are recorded. Price distance does not slow collection. John confirms the target only after a candle has fully closed on the selected timeframe.";
  let mode="TRAVELLING · COLLECTING";
  const last=lastClosed,blockTouched=!!last&&(j.direction===1?last.h>=j.targetPrice:last.l<=j.targetPrice),blockBroken=blockTouched&&(j.direction===1?last.c>j.targetPrice:last.c<j.targetPrice);
- if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="No supported CEX order-book snapshot is currently available, so adaptive capacity cannot be calculated.";mode="WAITING FOR DEPTH";}
+ if(!(state.capacity>0)){action="John is waiting for visible order-book depth";reason="John cannot estimate the bag size yet because exchange buy and sell order data is unavailable.";mode="WAITING FOR DEPTH";}
  else if(reached&&full){sendJourneyTelegramAlert("complete",j);action="Previous trip completed — collecting the next bag inside its designated zone";reason="The fixed bag capacity has been fully processed and the destination was reached. John now observes a separate opposing-side bag inside its recorded collection zone.";mode="JOURNEY COMPLETE · NEXT BAG";if(!j.completed){j.completed=true;if(!state.nextBag){const nextDirection=-j.direction,regions=studyPriceRegions(nextDirection,z),nextCapacity=adaptiveCapacity(nextDirection,flow());const collectionZone=regions?.entry||null;state.nextBag={direction:nextDirection,capacity:Math.max(0,nextCapacity),remainingEstimate:Math.max(0,nextCapacity),occupancy:0,raw:0,remaining:Math.max(0,nextCapacity),startedAt:j.startedAt,collectionZone,targetPrice:nextDirection===1?z.s:z.d,contributions:[],reversalConfirmed:false,status:collectionZone?"COLLECTING · FIXED CAPACITY":"WAITING FOR COLLECTION ZONE",capacityLockedAtStart:true,createdAt:Date.now()};state.nextBagTradeIds=new Set();}log("Previous trip completed. John has carried and been filling the next bag during the journey.");}}
  else if(blockTouched&&!bagFull){action=blockBroken?"Destination crossed with unfinished inventory — monitoring possible sweep / inducement":"Destination tested with unfinished inventory — monitoring possible sweep / inducement";reason="Price reached the locked destination while the bag remained below full capacity. The journey is not complete and the bag is not reset. The model continues monitoring unfinished inventory; no reversal or bag reset is permitted.";mode=blockBroken?"DESTINATION CROSSED · INVENTORY INCOMPLETE":"DESTINATION TEST · INVENTORY INCOMPLETE";}
  else if(blockTouched&&bagFull&&!distributionComplete){action="Destination reached, but the full bag has not been completely distributed";reason="The bag is full, but recorded opposing-side delivery activity is still below 100% of locked capacity. John must preserve the current journey and wait; destination contact alone cannot complete it.";mode="DESTINATION · DISTRIBUTION INCOMPLETE";}
@@ -1050,17 +1050,17 @@ function evaluate(){
  else if(distributionComplete&&!reached){action="Distribution threshold reached — waiting for destination";reason="Recorded opposing-side delivery activity has matched the bag capacity, but the destination has not yet been reached. John cannot complete the journey until both conditions are satisfied.";mode="DISTRIBUTION COMPLETE · DESTINATION PENDING";}
  $("previousjourneystatus").textContent=j.completed?"100% · distributed":(bagFull?(distributionComplete?"100% · distribution recorded":"Bag full · distribution "+(distributionProgress*100).toFixed(1)+"%"):"In progress");
  const localNextBag=state.nextBag,bgCurrent=state.backgroundJohn?.journey?.promotedFromNextBag?{isCurrentJourney:true,isBackgroundEstimate:true,direction:state.backgroundJohn.journey.direction,capacity:Number(state.backgroundJohn.journey.capacity)||0,occupancy:Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0,remaining:Number(state.backgroundJohn.journey.remaining)||Math.max(0,(Number(state.backgroundJohn.journey.capacity)||0)-(Number(state.backgroundJohn.journey.occupancy??state.backgroundJohn.journey.bag)||0)),status:state.backgroundJohn.journey.status||"BACKGROUND REPLAY · NEW JOURNEY ACTIVE",occupancyHistory:state.backgroundJohn.journey.occupancyHistory||[]}:null,nb=bgCurrent?null:localNextBag,displayNb=bgCurrent||nb||(j.promotedFromNextBag?{isCurrentJourney:true,direction:j.direction,capacity:state.capacity,occupancy:state.bag,remaining:Math.max(0,state.capacity-state.bag),status:"NEW JOURNEY · FILLING"}:state.lastFinalizedBag),nbAssessment=assessMarketDirection(),closedForReversal=closedCandles(),lastForReversal=closedForReversal.at(-1),priorForReversal=closedForReversal.slice(-6,-1);
- let reversalConfirmed=false,reversalText="Not confirmed",reversalReason="Waiting for the previous journey to complete.";
+ let reversalConfirmed=false,reversalText="Not confirmed yet",reversalReason="Waiting for the previous journey to complete.";
  if(nb){
   // Unconfirmed collection stays provisional; stale saved capacity must never display as 100% full.
   if(!nb.reversalConfirmed){const fixedCapacity=Math.max(0,Number(nb.capacity)||0),collected=Math.min(fixedCapacity,Math.max(0,Number(nb.raw??nb.occupancy)||0));nb.raw=collected;nb.occupancy=collected;nb.capacity=fixedCapacity;nb.remainingEstimate=Math.max(0,fixedCapacity-collected);nb.remaining=nb.remainingEstimate;}
   const structureBreak=!!lastForReversal&&priorForReversal.length>=3&&(nb.direction===1?lastForReversal.c>Math.max(...priorForReversal.map(c=>c.h)):lastForReversal.c<Math.min(...priorForReversal.map(c=>c.l)));
   reversalConfirmed=!!nb.reversalConfirmed||(nbAssessment.ready&&nbAssessment.direction===nb.direction&&structureBreak&&Number(nb.raw)>0);
   if(reversalConfirmed){nb.reversalConfirmed=true;nb.reversalConfirmedAt=nb.reversalConfirmedAt||Date.now();}
-  reversalText=reversalConfirmed?"Confirmed on selected timeframe":"Not confirmed";
+  reversalText=reversalConfirmed?"Confirmed on this chart timeframe":"Not confirmed yet";
   reversalReason="New direction: "+(nb.direction===1?"buyers":"sellers")+". "+(nbAssessment.ready?"Current timeframe: "+(nbAssessment.direction===nb.direction?"supports the new direction":"does not yet support the new direction")+". ":"Waiting for indicator history. ")+(structureBreak?"A completed candle broke the recent opposing swing.":"No completed-candle structure break yet.")+" This is a timeframe-local observation; other timeframes may disagree.";
   const higherTimeframesAgree=!!(latestTopDownAnalysis&&latestTopDownAnalysis.ready&&latestTopDownAnalysis.direction===nb.direction);
-  nb.status=reversalConfirmed?"REVERSAL CONFIRMED · FINALIZING BAG":(Number(nb.remaining)<=0?"BAG FULL · WAITING FOR REVERSAL":higherTimeframesAgree?"COLLECTING · HTF SUPPORTS NEW DIRECTION":"COLLECTING · WAITING FOR CONFIRMED REVERSAL");
+  nb.status=reversalConfirmed?"Change confirmed · finishing the bag":(Number(nb.remaining)<=0?"Bag is full · waiting for a confirmed change":higherTimeframesAgree?"Collecting · other timeframes agree":"Collecting · waiting for a confirmed change");
  }
  $("reversalstatus").textContent=displayNb?.isCurrentJourney?"John has started the next journey":displayNb&&displayNb.status?displayNb.status:reversalText;
  $("post100status").textContent=bagFull?"100% · RECORDED":"Not yet full";
@@ -1069,7 +1069,7 @@ function evaluate(){
  $("post100delivery").textContent=(distributionProgress*100).toFixed(1)+"% · "+fmtUSD(state.deliveryNotional);
  $("post100returns").textContent=fmtUSD(state.returnNotional);
  const post100Swing=swingStructureAnalysis(j.direction);
- $("post100structure").textContent=post100Swing?post100Swing.classification:"Insufficient structure data";
+ $("post100structure").textContent=post100Swing?post100Swing.classification:"Not enough price history yet";
  $("post100inventory").textContent=state.inventoryTest?.status||"No inventory test recorded";
  $("post100next").textContent=full?"Journey completion conditions satisfied":!bagFull?"Waiting for 100% occupancy":!reached?"Waiting for destination":!distributionComplete?"Waiting for 100% delivery":"Checking completion";
  $("post100detail").textContent=!bagFull?"The current bag is still collecting. This review will activate at 100% occupancy.":!reached?"Bag is full. Preserve the current bag and journey while waiting for a completed candle to confirm the destination.":!distributionComplete?"Bag is full and destination is reached. Keep the journey open until modelled delivery reaches 100% of locked capacity.":"The next bag has a fixed bag size. Eligible collection increases the collected amount while remaining capacity decreases. If a confirmed reversal occurs before the bag is full, the bag is finalized at the amount actually collected. Higher timeframes are shown as context, not as an extra gate.";
@@ -1095,7 +1095,7 @@ function evaluate(){
  $("capacity").textContent=fmtUSD(state.capacity);
  $("remainingcapacity").textContent=fmtUSD(Math.max(0,state.capacity-state.bag));
  $("capacitylabel").textContent="John's bag target (locked)";
- const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for supported CEX order-book depth";
+ const calibration=j.capacityCalibration; $("depthstatus").textContent=state.capacityLocked?"Locked · strong-swing historical replay ("+(calibration&&calibration.historicalCapacity?fmtUSD(calibration.historicalCapacity):"unavailable")+", "+(calibration&&calibration.historySamples?calibration.historySamples:0)+" windows; strong BOS samples "+(calibration&&calibration.strongSamples||0)+") + 30% visible opposing CEX depth":"Waiting for exchange buy and sell order data";
  $("bagbar").style.width=(state.capacity?Math.min(100,state.deliveryNotional/state.capacity*100):0)+"%";
  $("bagorigin").textContent="Fixed bag capacity · "+(j.direction===1?"demand-to-supply":"supply-to-demand")+" journey";$("bagdetail").textContent=state.capacity?fmtUSD(state.bag)+" occupied of "+fmtUSD(state.capacity)+" · "+(state.deliveryNotional/state.capacity*100).toFixed(1)+"% processed":"Waiting for visible depth";$("remainingcapacitydetail").textContent=state.capacity?fmtUSD(Math.max(0,state.capacity-state.bag))+" remaining · "+(Math.max(0,state.capacity-state.bag)/state.capacity*100).toFixed(1)+"%":"Waiting for capacity";$("collectiontotal").textContent=fmtUSD(state.rawBag);$("deliverytotal").textContent=fmtUSD(state.deliveryNotional);$("returntotal").textContent=fmtUSD(state.returnNotional);
  $("destinationmarket").textContent=j.direction===1?"Sell area":"Buy area";
@@ -1103,10 +1103,10 @@ function evaluate(){
  const eta=estimateJourneyEta(j);$("journeyeta").textContent=eta.label;$("journeyetadetail").textContent=eta.detail;
  $("journeyprogress").textContent=(capacityProgress*100).toFixed(1)+"%";
  $("journeydetail").textContent="Journey progress "+(capacityProgress*100).toFixed(1)+"% · distance to target "+(progress.distance*100).toFixed(1)+"%";
- $("pressure").textContent=direction===1?"BUYERS":direction===-1?"SELLERS":"BALANCED";
+ $("pressure").textContent=direction===1?"Buyers":direction===-1?"Sellers":"Buying and selling are balanced";
  $("pressdetail").textContent="Shared model score "+assessment.score.toFixed(2)+" · taker buys "+(f.ratio*100).toFixed(0)+"% · visible CEX bid share "+(d.ratio*100).toFixed(0)+"% across "+d.venues+" venue(s)";
  $("demand").textContent=fmt(z.d);$("supply").textContent=fmt(z.s);const closes=closedCandles().map(c=>c.c),ema21=ema(closes.slice(-60),21),bullish=direction===1,bearish=direction===-1;const watch=bullish?z.d:bearish?z.s:(Math.abs(state.price-z.d)<=Math.abs(z.s-state.price)?z.d:z.s),objective=watch===z.d?z.s:z.d;const invalidation=ema21||state.price;chartScenarioLevels={observation:watch,objective,invalidation,bias:bullish?"BULLISH":bearish?"BEARISH":"MIXED"};$("watchzone").textContent=fmt(watch);$("scenariotarget").textContent=fmt(objective);$("scenarioinvalid").textContent=fmt(invalidation);$("scenariostatus").textContent=bullish?"Bullish conditions":bearish?"Bearish conditions":"Mixed / observe";$("scenarioreason").textContent="Nearest estimated zone is shown for observation; the opposite zone is a possible scenario objective. EMA21 is a reference for reassessing the scenario. This is educational chart interpretation, not an actionable trading setup."; 
- const swing=swingStructureAnalysis(j.direction),demandSwing=swingStructureAnalysis(1),supplySwing=swingStructureAnalysis(-1);swingOrderBlockLevels=swing&&swing.ob?{low:swing.ob.low,high:swing.ob.high,direction:swing.direction}:null;demandOrderBlockLevels=demandSwing&&demandSwing.ob?{low:demandSwing.ob.low,high:demandSwing.ob.high}:null;supplyOrderBlockLevels=supplySwing&&supplySwing.ob?{low:supplySwing.ob.low,high:supplySwing.ob.high}:null;$("swingclass").textContent=swing?swing.classification:"Waiting for structure";$("swingbreak").textContent=swing&&swing.breakLevel?fmt(swing.breakLevel):"No confirmed break";$("swingretracement").textContent=swing&&swing.retracement!==null?swing.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=swing&&swing.ob?fmt(swing.ob.low)+" – "+fmt(swing.ob.high):"Not identified";$("swingdetail").textContent=swing?swing.detail:"Waiting for enough closed candles and a directional swing.";
+ const swing=swingStructureAnalysis(j.direction),demandSwing=swingStructureAnalysis(1),supplySwing=swingStructureAnalysis(-1);swingOrderBlockLevels=swing&&swing.ob?{low:swing.ob.low,high:swing.ob.high,direction:swing.direction}:null;demandOrderBlockLevels=demandSwing&&demandSwing.ob?{low:demandSwing.ob.low,high:demandSwing.ob.high}:null;supplyOrderBlockLevels=supplySwing&&supplySwing.ob?{low:supplySwing.ob.low,high:supplySwing.ob.high}:null;$("swingclass").textContent=swing?swing.classification:"Waiting for enough price data";$("swingbreak").textContent=swing&&swing.breakLevel?fmt(swing.breakLevel):"No clear break yet";$("swingretracement").textContent=swing&&swing.retracement!==null?swing.retracement.toFixed(1)+"%":"—";$("swingorderblock").textContent=swing&&swing.ob?fmt(swing.ob.low)+" – "+fmt(swing.ob.high):"Not identified";$("swingdetail").textContent=swing?swing.detail:"Waiting for enough closed candles and a directional swing.";
  $("buyvol").textContent=fmt(f.buy);$("sellvol").textContent=fmt(f.sell);$("bids").textContent=fmt(d.b);$("asks").textContent=fmt(d.a);updateOutlook();
  $("mode").textContent=mode;$("action").textContent=action;$("reason").textContent=reason;draw();saveState();renderAllTimeframePost100();
 }
@@ -1144,7 +1144,7 @@ function updateInactiveTimeframeCandle(sym,tf,k){
    if(history.length>=8){
     const last=history.at(-1),prior=history.slice(-7,-1),net=last.c-history[0].o,bias=net>0?1:net<0?-1:0;
     const structureBreak=nb.direction===1?last.c>Math.max(...prior.map(x=>x.h)):last.c<Math.min(...prior.map(x=>x.l));
-    if(bias===nb.direction&&structureBreak){nb.reversalConfirmed=true;nb.reversalConfirmedAt=candle.closedAt;nb.status="REVERSAL CONFIRMED · FINALIZING BAG";}
+    if(bias===nb.direction&&structureBreak){nb.reversalConfirmed=true;nb.reversalConfirmedAt=candle.closedAt;nb.status="Change confirmed · finishing the bag";}
    }
    if(nb.reversalConfirmed&&Number(nb.raw)>0){
     const amount=Number(nb.raw),direction=nb.direction;
@@ -1194,7 +1194,7 @@ function renderAllTimeframePost100(){
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?Math.max(0,cap-bag):0;
   const amountText=j&&cap>0?fmtUSD(bag)+" occupied / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(Number(nb.raw??nb.occupancy)||0)+" collected · capacity remains provisional and expands until reversal confirmation":"—";
-  const status=j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"REVERSAL CONFIRMED · FINALIZING BAG":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized"));
+  const status=j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized"));
   const tr=document.createElement("tr");
   for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
    const td=document.createElement("td");td.textContent=v;td.style.padding="8px";td.style.borderTop="1px solid #263852";tr.appendChild(td);
@@ -1338,8 +1338,8 @@ async function load(){
   // Depth is supplemental: render the chart and state first, then update depth asynchronously.
   fetch("https://data-api.binance.vision/api/v3/depth?symbol="+sym.toUpperCase()+"&limit=20")
    .then(r=>{if(!r.ok)throw Error("Depth snapshot HTTP "+r.status);return r.json();})
-   .then(bookData=>{if(loadId!==loadSequence)return;state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Initial depth loaded · live updates active";evaluate();})
-   .catch(depthErr=>{if(loadId!==loadSequence)return;$("depthstatus").textContent="Depth snapshot unavailable · live feed may retry";log("Initial depth snapshot failed: "+depthErr.message);});
+   .then(bookData=>{if(loadId!==loadSequence)return;state.book={bids:bookData.bids||[],asks:bookData.asks||[]};$("depthstatus").textContent="Order data loaded · live updates are on";evaluate();})
+   .catch(depthErr=>{if(loadId!==loadSequence)return;$("depthstatus").textContent="Order data is unavailable · trying again";log("Initial depth snapshot failed: "+depthErr.message);});
  }catch(e){
   if(loadId!==loadSequence)return;
   markFeed("candles","offline","Historical candle request failed: "+e.message);setStatus(false,"Connection issue — "+e.message);log("Could not load candles: "+e.message);
