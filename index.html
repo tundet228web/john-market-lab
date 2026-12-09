@@ -137,9 +137,12 @@ main#dashboardPage{margin-left:238px}
   <div class="decision" style="margin-top:10px">
    <div class="toolbar"><label for="predictionInterval">Prediction timeframe</label>
     <select id="predictionInterval"><option>1m</option><option>3m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>2h</option><option>4h</option><option>6h</option><option>8h</option><option>12h</option><option>1d</option><option>3d</option><option>1w</option><option>1M</option></select>
-    <button id="generatePredictionNow" type="button">Generate prediction now</button>
    </div>
-   <p class="muted" id="predictionPageStatus">John generates a new forward-only prediction on demand and automatically every 10 minutes for the selected symbol and timeframe.</p>
+   <p class="muted" id="predictionPageStatus">Automatic prediction refresh: every 10 minutes while this page is open. You can also request a fresh prediction whenever you want.</p>
+   <div class="manual-prediction-action" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid #2a405e">
+    <button id="generatePredictionNow" type="button" style="background:#174b3e;border-color:#2e9b78;font-weight:750;padding:12px 18px">Request a new prediction</button>
+    <span class="muted">Manual request · generates a new forward-only scenario immediately.</span>
+   </div>
   </div>
   <div class="decision" style="margin-top:14px">
    <h2 style="margin:0 0 10px">Current forward scenario</h2>
@@ -659,6 +662,12 @@ async function refreshForwardScenario(){
   put("forwardDisclaimer","Could not load the current server scenario: "+error.message);
   if(status)status.textContent="Could not load a current scenario for "+symbol+" "+tf+".";
  }
+}
+async function requestManualPrediction(){
+ const button=$("generatePredictionNow");if(!button||button.disabled)return;
+ button.disabled=true;button.textContent="Generating prediction…";
+ try{await refreshForwardScenario();}
+ finally{button.disabled=false;button.textContent="Request a new prediction";}
 }
 function renderPredictionPageHistory(){
  const host=$("predictionPageHistory");if(!host)return;
@@ -1891,5 +1900,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{if($("predictionPage").style.display!=="none")refreshForwardScenario();}); $("generatePredictionNow").onclick=()=>refreshForwardScenario();setInterval(()=>{if($("predictionPage").style.display!=="none")refreshForwardScenario();},600000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{if($("predictionPage").style.display!=="none")refreshForwardScenario();}); $("generatePredictionNow").onclick=requestManualPrediction;setInterval(()=>{if($("predictionPage").style.display!=="none")refreshForwardScenario();},600000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
