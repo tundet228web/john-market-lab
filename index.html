@@ -903,6 +903,26 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
  $("destinationdetail").textContent="John has no active destination yet";
  $("journeyprogress").textContent="0%";
  $("journeydetail").textContent="Waiting for John to begin";
+ // The server's per-timeframe swing seed is authoritative when no browser-local
+ // journey exists. Keep the dashboard and detail panel on the same bag values.
+ if(showBackground&&bgJourney&&bgCapacity>0&&!waitingForNextBag){
+  const pct=clamp(bgBag/bgCapacity*100,0,100);
+  const remaining=Math.max(0,bgCapacity-bgBag);
+  const direction=Number(bgJourney.direction)===1?"Sell area":"Buy area";
+  $("destinationmarket").textContent=direction;
+  $("destinationdetail").textContent="Server swing estimate · target "+(Number(bgJourney.targetPrice)>0?fmt(Number(bgJourney.targetPrice)):"not yet set");
+  $("journeyprogress").textContent=pct.toFixed(1)+"%";
+  $("journeydetail").textContent="Server bag occupancy · "+pct.toFixed(1)+"% · "+fmtUSD(remaining)+" remaining";
+  $("bagdetail").textContent=fmtUSD(displayBag)+" occupied of "+fmtUSD(displayCapacity)+" · "+pct.toFixed(1)+"% collected · server estimate";
+  $("remainingcapacitydetail").textContent=fmtUSD(remaining)+" remaining · "+(100-pct).toFixed(1)+"% of capacity";
+  $("depthstatus").textContent="Swing capacity seeded from strong-zone history · updates when this timeframe's candle closes";
+  $("mode").textContent="ACTIVE SWING · "+(bgJourney.direction===1?"BULLISH":"BEARISH")+" · "+$("interval").value.toUpperCase();
+  $("action").textContent="John is tracking the active "+$("interval").value+" swing.";
+  $("reason").textContent="The bag amount is based on completed-candle estimates. The live price can move between candle closes; bag accounting is refreshed when a candle for this timeframe closes.";
+ } else if(waitingForNextBag){
+  $("journeyprogress").textContent="100%";
+  $("journeydetail").textContent="Previous journey complete · waiting for the next confirmed journey";
+ }
  $("journeyeta").textContent="—";
  $("journeyetadetail").textContent="ETA becomes available after a journey starts.";
  $("pressure").textContent=assessment&&assessment.ready?(assessment.direction===1?"Buyers":assessment.direction===-1?"Sellers":"Buying and selling are balanced"):"—";
