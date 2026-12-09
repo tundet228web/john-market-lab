@@ -241,6 +241,18 @@ function syncDashboardSummary(){
  const homeBagLabel=$("homeNextBag")?.parentElement?.querySelector("span");
  if(sourceBagLabel&&homeBagLabel)homeBagLabel.textContent=sourceBagLabel;
  const source=$("bagbar"),target=$("homeBagBar");if(source&&target)target.style.width=source.style.width;
+ // Prefer the server's selected-timeframe background journey for the summary.
+ // This prevents a stale local-trade panel from showing 0% beside a populated bag.
+ const j=state.backgroundJohn?.journey,cap=Number(j?.capacity)||0,bag=Number(j?.bag??j?.occupancy)||0;
+ if(j&&cap>0){
+  const pct=Math.max(0,Math.min(100,bag/cap*100));
+  const progress=$("homeProgress"),detail=$("homeProgressDetail");
+  if(progress)progress.textContent=pct.toFixed(1)+"%";
+  if(detail)detail.textContent=fmtUSD(bag)+" occupied · "+fmtUSD(Math.max(0,cap-bag))+" remaining · "+$("interval").value+" completed-candle state";
+  const detailProgress=$("journeyprogress"),detailText=$("journeydetail");
+  if(detailProgress)detailProgress.textContent=pct.toFixed(1)+"%";
+  if(detailText)detailText.textContent=fmtUSD(bag)+" occupied of "+fmtUSD(cap)+" · "+fmtUSD(Math.max(0,cap-bag))+" remaining";
+ }
 }
 const STORAGE_KEY="johnMarketLab:markets:v1";
 let chartZoom=1;
@@ -254,7 +266,7 @@ let demandOrderBlockLevels=null;
 let supplyOrderBlockLevels=null;
 let lastPredictionAt=0;
 let lastCapacityCalibration=null;
-const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,unaccountedFlowNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,lastFinalizedBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,backgroundRecorder:null,backgroundJohn:null,backgroundTimeframeRows:{},backgroundRowsSymbol:null,backgroundStatesFetchedAt:0,backgroundStatesLoading:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
+const state={candles:[],trades:[],book:{bids:[],asks:[]},price:0,bag:0,rawBag:0,journeyHandled:0,deliveryNotional:0,unaccountedFlowNotional:0,returnNotional:0,lastProcessedPrice:0,capacity:0,bias:1,target:"supply",targetPrice:0,journey:null,nextBag:null,lastFinalizedBag:null,nextBagTradeIds:new Set(),processedTradeIds:new Set(),inventoryTest:null,capacityLocked:false,globalSnapshotsReady:false,historicalReplay:null,historicalBaseline:null,backgroundRecorder:null,backgroundJohn:null,backgroundTimeframeRows:{},backgroundLiveCandles:{},backgroundRowsSymbol:null,backgroundStatesFetchedAt:0,backgroundStatesLoading:false,marketKey:null,ws:[],reconnectTimer:null,backgroundWs:null,backgroundReconnectTimer:null};
 const backgroundBagAnimations=new Map();
 function smoothBackgroundBagValue(key,target,tf){
  const now=Date.now();let a=backgroundBagAnimations.get(key);
@@ -1292,15 +1304,24 @@ function renderAllTimeframePost100(){
   const remote=state.backgroundTimeframeRows?.[tf]||{};
   const bg=remote.backgroundJohn||{};
   const j=bg.journey||null,nb=bg.nextBag||null;
-  const cap=Number(j?.capacity)||0,bag=Number(j?.bag)||0,delivery=Number(j?.deliveryNotional)||0;
+  const live=state.backgroundLiveCandles?.[tf];
+  const freshLive=live&&!live.closed&&Date.now()-Number(live.receivedAt||0)<90000;
+  const livePrice=freshLive?Number(live.c):0;
+  const liveQuote=freshLive?Math.max(0,Number(live.quoteVolume)||0):0;
+  const liveBuy=freshLive?clamp(Number(live.takerBuyQuoteVolume)||0,0,liveQuote):0;
+  const lastClose=Number(bg.lastClose)||Number(j?.startPrice)||livePrice;
+  const liveMovesWith=freshLive&&(Number(j?.direction)===1?livePrice>=lastClose:livePrice<=lastClose);
+  const liveOpposing=j?.direction===1?liveQuote-liveBuy:liveBuy;
+  const liveBagEstimate=freshLive&&j&&liveMovesWith?Math.min(Number(j.capacity)||0,(Number(j.bag??j.occupancy)||0)+Math.max(0,liveOpposing)):Number(j?.bag??j?.occupancy)||0;
+  const cap=Number(j?.capacity)||0,bag=liveBagEstimate,delivery=Number(j?.deliveryNotional)||0;
   const nextBagActual=nb?Math.max(0,Number(nb.raw??nb.occupancy)||0):0;
   const nextBagShown=nb?smoothBackgroundBagValue(sym+"|"+tf,nextBagActual,tf):0;
-  const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+"% current journey"):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
+  const bagText=j&&cap>0?(Math.min(100,bag/cap*100).toFixed(1)+(freshLive?"% live estimate":"% current journey")):(nb&&Number(nb.raw||nb.occupancy)>0?("COLLECTING · REVERSAL NOT CONFIRMED"):(nb?"Waiting for eligible collection":"Waiting"));
   const dest=j?.destinationReached?"Reached":j?"Pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?Math.max(0,cap-bag):0;
-  const amountText=j&&cap>0?fmtUSD(bag)+" occupied / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+" collected / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
-  const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
+  const amountText=j&&cap>0?fmtUSD(bag)+(freshLive?" live estimate":" occupied")+" / "+fmtUSD(cap)+" capacity / "+fmtUSD(remainingAmount)+" remaining"+(j.finalizedCollection?" · prior bag finalized "+fmtUSD(Number(j.finalizedCollection.amount)||0)+" at reversal":""):nb?fmtUSD(nextBagShown)+" collected / "+(Number(nb.capacity)>0?fmtUSD(Number(nb.capacity)):"capacity pending")+" capacity / "+(Number(nb.capacity)>0?fmtUSD(Math.max(0,Number(nb.capacity)-nextBagShown))+" remaining":"remaining pending"):"—";
+  const leakage=Number(j?.unaccountedFlowNotional)||0;const status=(freshLive?"LIVE FORMING CANDLE · provisional only — ":"")+(leakage>0?"UNACCOUNTED FLOW · "+fmtUSD(leakage)+" · CHECK BAG — ":"")+(j?.promotedFromNextBag?(j.status||"NEW JOURNEY · FILLING"):nb?(nb.reversalConfirmed?"Change confirmed · finishing the bag":"COLLECTING · REVERSAL NOT CONFIRMED"):(bg.status||j?.status||(bg.initializedAt?"Initialized · waiting":"Worker not yet initialized")));
   const tr=document.createElement("tr");
   for(const v of [tf,liveText,bagText,amountText,dest,deliveryText,status]){
    const td=document.createElement("td");td.textContent=v;td.style.padding="8px";td.style.borderTop="1px solid #263852";tr.appendChild(td);
@@ -1384,7 +1405,7 @@ function connectBackground(sym){
  if(stream.includes("@aggTrade")){markFeed("trades","online","Binance aggregate trades updating live.");const t={id:v.a,t:v.T||Date.now(),p:+v.p,q:+v.q,buy:!v.m};state.price=t.p;state.trades.push(t);if(state.trades.length>10000)state.trades=state.trades.slice(-10000);
  updateInactiveTimeframeBags(t);$("price").textContent=fmt(state.price);updateChartPageInfo();}
  else if(stream.includes("@depth20")){state.book={bids:v.bids||[],asks:v.asks||[]};markFeed("depth","online","Binance visible depth20 book updating live.");}
- else if(stream.includes("@kline_")&&v.k&&v.k.x){const tf=stream.split("@kline_")[1];updateInactiveTimeframeCandle(sym,tf,{t:v.k.t,T:v.k.T,o:v.k.o,h:v.k.h,l:v.k.l,c:v.k.c});}
+ else if(stream.includes("@kline_")&&v.k){const tf=stream.split("@kline_")[1],k=v.k;state.backgroundLiveCandles[tf]={t:Number(k.t),T:Number(k.T),o:Number(k.o),h:Number(k.h),l:Number(k.l),c:Number(k.c),v:Number(k.v)||0,quoteVolume:Number(k.q)||0,takerBuyQuoteVolume:Number(k.Q)||0,closed:!!k.x,receivedAt:Date.now()};if(k.x)updateInactiveTimeframeCandle(sym,tf,{t:k.t,T:k.T,o:k.o,h:k.h,l:k.l,c:k.c});if(tf===$("interval").value&&sym.toLowerCase()===$("symbol").value.toLowerCase()){renderBackgroundRecorder();renderAllTimeframePost100();syncDashboardSummary();}}
  }catch(err){console.error("Background stream error",err);}};
  ws.onerror=()=>{setStatus(false,"Background collector connection error");markFeed("trades","offline","Binance aggregate-trade WebSocket error.");markFeed("depth","offline","Binance depth20 WebSocket error.");};
  ws.onclose=()=>{if(state.backgroundWs===ws)state.backgroundWs=null;markFeed("trades","stale","Binance aggregate-trade stream disconnected; reconnecting.");markFeed("depth","stale","Binance depth stream disconnected; reconnecting.");setStatus(false,"Background collector reconnecting");clearTimeout(state.backgroundReconnectTimer);state.backgroundReconnectTimer=setTimeout(()=>connectBackground(sym),2500);};
@@ -1543,5 +1564,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,250);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();}; $("generatePredictionNow").onclick=()=>generatePrediction(true);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>generatePrediction(false),30000);setInterval(()=>sendPredictionTelegramAlert(selectedPrediction),30000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
