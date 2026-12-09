@@ -1521,7 +1521,7 @@ function renderAllTimeframePost100(){
   const tr=document.createElement("tr");
   const overflowText=fmtUSD(snap.overflow);
   const returnedText=fmtUSD(snap.returned);
-  const capacityText=j&&cap>0?fmtUSD(cap)+" capacity / "+fmtUSD(remaining)+" remaining": "—";
+  const capacityText=j&&cap>0?fmtUSD(cap)+" capacity / "+fmtUSD(snap.remaining)+" remaining": "—";
   const ledgerText=(side)=>{
    const ledger=bg.directionalBags?.[side],current=ledger?.current,totals=ledger?.totals||{};
    if(!current)return "Waiting for independent "+side+" ledger";
