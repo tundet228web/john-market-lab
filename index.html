@@ -1071,7 +1071,7 @@ function evaluate(){
  $("nextbagremaining").textContent=displayNb?.isCurrentJourney?fmtUSD(displayNb.remaining)+" remaining · "+(displayNb.capacity>0?(displayNb.occupancy/displayNb.capacity*100).toFixed(1):"0.0")+"% occupied":displayNb&&displayNb.status==="100% · REVERSAL CONFIRMED"?"100% finalized at confirmed reversal · new journey starts at 0%":displayNb&&displayNb.capacity>0?fmtUSD(Math.max(0,displayNb.capacity-displayNb.occupancy))+" projected remaining · capacity expands until confirmed reversal":"Capacity estimate will grow with qualifying collection";
  $("nextbagbar").style.width=displayNb&&displayNb.capacity>0?(displayNb.isCurrentJourney?Math.min(100,displayNb.occupancy/displayNb.capacity*100)+"%":displayNb.status==="100% · REVERSAL CONFIRMED"?"100%":Math.min(99.5,displayNb.occupancy/displayNb.capacity*100)+"%"):"0%";
  renderNextBagActivity(displayNb);
- if(nb&&reversalConfirmed&&Number(nb.raw)>0){
+ if(nb&&reversalConfirmed&&Number(nb.raw)>0&&j.completed){
   const nd=nb.direction,nc=Number(nb.raw),completedNextBag={...nb,capacity:nc,occupancy:nc,raw:nc,remaining:0,reversalConfirmed:true,reversalConfirmedAt:Date.now()};
   state.nextBag=null;state.nextBagTradeIds=new Set();startJourney(nd,z,nc,completedNextBag);
   log("John confirmed the market reversal. The growing bag was finalized at "+fmtUSD(nc)+" (100%); the new journey starts with 0% occupancy and the same amount as its fixed capacity.");
