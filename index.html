@@ -881,7 +881,7 @@ function evaluate(){
    const movedToward=j.direction===1?t.p>=previous:t.p<=previous;
    if(aligned){
     state.rawBag+=notional;
-    state.bag=clamp(state.rawBag,0,state.capacity);
+    state.bag=clamp(state.deliveryNotional,0,state.capacity);
     state.journeyHandled+=notional;
    }else if(movedToward){
     state.deliveryNotional+=notional;
@@ -914,7 +914,7 @@ function evaluate(){
  // Price distance does not throttle or fabricate collection.
  const closed=closedCandles(),lastClosed=closed.at(-1);
  const reached=!!lastClosed&&(j.direction===1?lastClosed.c>=j.targetPrice:lastClosed.c<=j.targetPrice);
- state.bag=clamp(state.rawBag,0,state.capacity);
+ state.bag=clamp(state.deliveryNotional,0,state.capacity);
  const capacityProgress=state.capacity>0?clamp(state.deliveryNotional/state.capacity,0,1):0;
  const bagFull=state.capacity>0&&state.deliveryNotional>=state.capacity*.999;
  if(bagFull&&!j.capacityReachedAt){j.capacityReachedAt=Date.now();log("100% of the fixed bag capacity has been processed. Remaining inventory is 0%.");}
