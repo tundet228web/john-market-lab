@@ -847,7 +847,15 @@ function renderIdleAutomaticState(message,z=null,f=null,d=null,assessment=null){
   remaining:Math.max(0,bgCapacity-bgBag),status:"NEW JOURNEY · FILLING"
  }:null;
  const backgroundFinal=bgJourney?.finalizedCollection?{...bgJourney.finalizedCollection,direction:bgJourney.direction,capacity:bgJourney.finalizedCollection.amount,occupancy:bgJourney.finalizedCollection.amount,raw:bgJourney.finalizedCollection.amount,remaining:0,status:"100% · REVERSAL CONFIRMED"}:null;
- const nb=backgroundActive||state.nextBag||state.backgroundJohn?.nextBag||state.lastFinalizedBag||backgroundFinal||null;
+ // A next bag belongs to the completed journey only. Never let a stale local,
+ // background, or finalized bag appear while the selected timeframe's journey
+ // is still travelling toward its destination.
+ const liveJourneyInTransit=!!state.journey&&!state.journey.completed;
+ const liveNextBag=liveJourneyInTransit?null:state.nextBag;
+ const backgroundJourneyInTransit=!!bgJourney&&!bgJourney.completed&&!bgJourney.destinationReached;
+ const backgroundNextBag=backgroundJourneyInTransit?null:state.backgroundJohn?.nextBag;
+ const finalizedBag=liveJourneyInTransit||backgroundJourneyInTransit?null:state.lastFinalizedBag;
+ const nb=backgroundActive||liveNextBag||backgroundNextBag||finalizedBag||backgroundFinal||null;
  $("reversalstatus").textContent=nb?(nb.isCurrentJourney?"NEW JOURNEY ACTIVE · BAG FILLING":nb.status||"OBSERVING"):"Not assessed";
  $("reversalreason").textContent=nb?.isCurrentJourney?"The reversal is confirmed. John has started the new journey; occupancy now increases as modelled distribution is recorded against its fixed capacity.":nb?"The previous journey has completed. Reversal is checked separately from collection and must be confirmed by completed-candle structure and timeframe evidence.":"A reversal cannot be assessed until a previous journey has completed.";
  const occLabel=$("nextbagoccupancy").parentElement.querySelector("span");
