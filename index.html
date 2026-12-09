@@ -793,7 +793,7 @@ function draw(){
  const end=Math.max(0,state.candles.length-Math.max(0,Math.floor(chartPan))),start=Math.max(0,end-visible),c=state.candles.slice(start,end);
  ctx.clearRect(0,0,w,h);ctx.fillStyle="#080d18";ctx.fillRect(0,0,w,h);
  if(!c.length){ctx.fillStyle="#8da0bb";ctx.font="12px system-ui";ctx.fillText("Waiting for Bybit candle data…",18,32);return;}
- const john=chartJohnJourney(),target=Number(john?.targetPrice)||0,live=Number(state.price)||Number(c.at(-1).c)||0;
+ const john=chartJohnJourney(),target=Number(john?.targetPrice)||0,live=Number(c.at(-1).c)||0;
  let lo=Math.min(...c.map(v=>Number(v.l)),target>0?target:Infinity,live>0?live:Infinity);
  let hi=Math.max(...c.map(v=>Number(v.h)),target>0?target:-Infinity,live>0?live:-Infinity);
  if(!Number.isFinite(lo)||!Number.isFinite(hi)){lo=0;hi=1;}
