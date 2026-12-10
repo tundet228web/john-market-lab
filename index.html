@@ -1601,10 +1601,18 @@ function renderAllTimeframePost100(){
     :" · detailed pickup prices will appear after the next recorded collection";
    const origin="picked from "+participant+"' "+sourceSide.replace("_"," ")+" flow";
    const context=(current.symbol||sym.toUpperCase())+" · "+(current.timeframe||tf);
-   return label+" · "+fmtUSD(Number(current.occupancy)||0)+" / "+fmtUSD(Number(current.capacity)||0)+
+   const distributing=(ledger.distributing||[]).filter(item=>!item.completedAt);
+   const distributionText=distributing.length
+    ?" · DISTRIBUTING PREVIOUS BAG: "+distributing.map(item=>
+      fmtUSD(Number(item.remaining)||0)+" remaining of "+fmtUSD(Number(item.total)||0)+
+      " · "+(Number(item.progress)||0).toFixed(1)+"% processed"
+     ).join(" | ")
+    :" · no previous bag distribution in progress";
+   return label+" · COLLECTING NEW BAG: "+fmtUSD(Number(current.occupancy)||0)+" / "+fmtUSD(Number(current.capacity)||0)+
     " occupied · "+origin+" · source total "+fmtUSD(sourceAmount)+
     " · buyer flow "+fmtUSD(buyerPicked)+" · seller flow "+fmtUSD(sellerPicked)+
     " · "+context+" · "+(Number(current.collectionCount)||0)+" recorded pickups"+pickupText+
+    distributionText+
     " · sold "+fmtUSD(Number(totals.sold)||0)+
     " · returned "+fmtUSD(Number(totals.returned)||0)+
     " · overflow "+fmtUSD(Number(totals.overflow)||0)+
