@@ -679,8 +679,8 @@ async function refreshForwardScenario(){
   put("forwardHorizon","Next "+(scenario.horizonBars||3)+" completed candles · range estimate");
   put("forwardCenter",money(scenario.centerEstimate));
   put("forwardValidUntil","Scenario horizon ends around "+new Date(scenario.validUntil).toLocaleString());
-  put("forwardContext","Trend "+(scenario.evidence?.trendAgreement?"consistent":"not confirmed")+" · evidence score "+(Number.isFinite(Number(scenario.evidenceScore))?scenario.evidenceScore+"/100":"not available"));
-  put("forwardFlow",evidence.flowDataAvailable?"Estimated buyer share "+(Number(evidence.buyerShare)*100).toFixed(1)+"% · flow "+(evidence.flowCorroboratesTrend?"supports recent trend":"does not confirm recent trend"):"Buyer/seller flow split unavailable from this data source · flow confirmation not counted.");
+  put("forwardContext","Calculated tilt: "+(scenario.forecastBias||"balanced")+" · calculation strength "+(Number.isFinite(Number(scenario.evidenceScore))?scenario.evidenceScore+"/100":"not available")+" · other timeframes used "+(Number(evidence.otherTimeframesUsed)||0));
+  put("forwardFlow",evidence.flowDataAvailable?"Estimated buyer share "+(Number(evidence.buyerShare)*100).toFixed(1)+"% · included as one calculation":"Buyer/seller flow split unavailable · other calculations still contribute.");
   const directional=scenario.pressure==="upward_pressure"||scenario.pressure==="downward_pressure";
   const bullish=scenario.pressure==="upward_pressure";
   const asOf=Number(scenario.asOfPrice),atr=Number(scenario.atrEstimate),support=Number(scenario.recentSupport),resistance=Number(scenario.recentResistance);
