@@ -39,6 +39,34 @@ function directionalNotional(c, direction) {
   const buy=clamp(Number(c.takerBuyQuote)||0,0,quote);
   return direction===1 ? buy : Math.max(0,quote-buy);
 }
+function capacityAwareDestination(candles,direction,capacity,zone=null) {
+  const usable=(candles||[]).filter(c=>Number(c.high)>0&&Number(c.low)>0&&Number(c.close)>0);
+  if(usable.length<14||!(Number(capacity)>0)||![1,-1].includes(Number(direction)))return null;
+  const recent=usable.slice(-40);
+  const ranges=recent.slice(1).map((c,i)=>{
+    const p=recent[i];
+    return Math.max(Number(c.high)-Number(c.low),Math.abs(Number(c.high)-Number(p.close)),Math.abs(Number(c.low)-Number(p.close)));
+  }).filter(x=>x>0).sort((a,b)=>a-b);
+  if(!ranges.length)return null;
+  const atr=ranges[Math.floor(ranges.length*.5)];
+  const perCandle=recent.map(c=>directionalNotional(c,direction)).filter(x=>x>0).sort((a,b)=>a-b);
+  if(!perCandle.length)return null;
+  const medianFlow=perCandle[Math.floor(perCandle.length*.5)];
+  const equivalentBars=clamp(Number(capacity)/Math.max(1,medianFlow),1,40);
+  const projectedMove=atr*Math.sqrt(equivalentBars);
+  const close=Number(usable.at(-1).close);
+  const structural=direction===1
+    ? Math.max(...recent.map(c=>Number(c.high)))
+    : Math.min(...recent.map(c=>Number(c.low)));
+  const raw=close+direction*projectedMove;
+  // Respect the next structural liquidity region when it lies in the projected direction.
+  const price=direction===1?Math.max(structural,raw):Math.min(structural,raw);
+  if(!(price>0)||!Number.isFinite(price))return null;
+  return {price,capacity:Number(capacity),medianDirectionalCandleNotional:medianFlow,
+    equivalentBars,atr,projectedMove,structuralReference:structural,
+    zone:zone||null,method:"capacity_vs_median_directional_flow_and_median_true_range",
+    source:"closed_candle_ohlcv_estimate"};
+}
 function estimateCapacity(candles,direction) {
   const windows=[];
   for(let i=0;i<=candles.length-12;i++){
@@ -58,6 +86,26 @@ function backgroundZones(candles) {
     demand:Math.min(...basis.map(c=>c.low)),
     supply:Math.max(...basis.map(c=>c.high))
   };
+}
+function detectSupplyDemandZones(candles) {
+  const rows=(candles||[]).filter(c=>Number(c.high)>0&&Number(c.low)>0&&Number(c.close)>0);
+  if(rows.length<12)return {supply:[],demand:[],source:"insufficient_candles"};
+  const recent=rows.slice(-120),zones={supply:[],demand:[]};
+  // Confirmed local pivots: each timeframe uses only its own completed candles.
+  for(let i=2;i<recent.length-2;i++){
+    const c=recent[i],left=recent.slice(i-2,i),right=recent.slice(i+1,i+3);
+    const high=Number(c.high),low=Number(c.low);
+    if(high>Math.max(...left.map(x=>Number(x.high)))&&high>=Math.max(...right.map(x=>Number(x.high)))){
+      const width=Math.max(high-low,high*.001);
+      zones.supply.push({low:high-width*.35,high,formedAt:c.closeTime,kind:"pivot_supply",tested:recent.slice(i+1).some(x=>Number(x.high)>=high-width*.35&&Number(x.high)<=high)});
+    }
+    if(low<Math.min(...left.map(x=>Number(x.low)))&&low<=Math.min(...right.map(x=>Number(x.low)))){
+      const width=Math.max(high-low,low*.001);
+      zones.demand.push({low,high:low+width*.35,formedAt:c.closeTime,kind:"pivot_demand",tested:recent.slice(i+1).some(x=>Number(x.low)<=low+width*.35&&Number(x.low)>=low)});
+    }
+  }
+  const dedupe=(list)=>list.sort((a,b)=>Date.parse(b.formedAt)-Date.parse(a.formedAt)).filter((z,i,a)=>a.findIndex(x=>Math.abs(x.low-z.low)/Math.max(z.low,1)<.0015&&Math.abs(x.high-z.high)/Math.max(z.high,1)<.0015)===i).slice(0,8);
+  return {supply:dedupe(zones.supply),demand:dedupe(zones.demand),source:"confirmed_local_pivots_closed_ohlcv"};
 }
 function reversalStructure(candles,direction) {
   if(candles.length<8)return false;
@@ -124,7 +172,7 @@ function seedJourneyFromSwing(candles) {
   return {
     direction,capacity,bag:startingOccupancy,rawBag:rawAccumulated,
     deliveryNotional:startingOccupancy,returnNotional:0,
-    startPrice:swing[0].open,targetPrice:direction===1?Math.max(...candles.slice(-40).map(c=>c.high)):Math.min(...candles.slice(-40).map(c=>c.low)),
+    startPrice:swing[0].open,targetPrice:capacityAwareDestination(candles,direction,capacity,zone)?.price||(direction===1?Math.max(...candles.slice(-40).map(c=>c.high)):Math.min(...candles.slice(-40).map(c=>c.low))),
     startedAt:Date.parse(swing[0].openTime),swingStartTime:swing[0].openTime,
     strongZone:zone,strongZoneStartIndex:start,swingAccumulated:startingOccupancy,
     additionalSwingCapacity:additionalCapacity,capacityReachedAt:null,completed:false,
@@ -155,10 +203,282 @@ function addCappedDelivery(j,amount,at) {
   }
   return {accepted,excess};
 }
-function processBackgroundCandle(bg,candle,history,parentDirection) {
+
+/**
+ * Independent BUY and SELL inventory ledgers.
+ * These ledgers are separate from the legacy single active journey so neither
+ * direction can overwrite the other. OHLCV zone overlap is explicitly an estimate.
+ */
+function updateBidirectionalBagLedgers(bg,candle,history,context={}) {
+  if(!Array.isArray(history)||history.length<14)return;
+  if(!bg.directionalBags||typeof bg.directionalBags!=="object")bg.directionalBags={};
   const closeMs=Date.parse(candle.closeTime);
+  for(const direction of [1,-1]) {
+    const key=direction===1?"buy":"sell";
+    let ledger=bg.directionalBags[key];
+    if(ledger?.lastProcessedCloseTime===candle.closeTime)continue;
+    const makeBag=()=>{
+      const capacity=estimateCapacity(history,direction);
+      const collectionZone=backgroundEntryZone(history,direction);
+      const destinationZone=backgroundEntryZone(history,-direction);
+      const destination=capacityAwareDestination(history,direction,Math.max(1,capacity),collectionZone);
+      return {id:key+"-"+closeMs,direction,capacity,occupancy:0,remaining:capacity,
+        overflowNotional:0,successfulSaleNotional:0,returnedUnsoldNotional:0,
+        sourceParticipant:direction===1?"buyers":"sellers",
+        sourceSide:direction===1?"taker_buy":"taker_sell",
+        sourceBreakdown:{buyerFlow:0,sellerFlow:0},
+        collectionCount:0,lastCollectionAt:null,lastCollectionPrice:null,
+        symbol:context.symbol||null,timeframe:context.timeframe||null,
+        collectionZone,destinationZone,targetPrice:destination?.price||
+          (direction===1?backgroundZones(history)?.supply:backgroundZones(history)?.demand),
+        startedAt:closeMs,status:capacity>0?"COLLECTING · DIRECTIONAL MARKET FLOW":"WAITING FOR CAPACITY",
+        source:"closed_candle_ohlcv_estimate",events:[]};
+    };
+    if(!ledger||ledger.current?.archived||(!(Number(ledger.current?.capacity)>0)&&estimateCapacity(history,direction)>0))ledger={current:makeBag(),history:ledger?.history||[],totals:ledger?.totals||{collected:0,sold:0,returned:0,overflow:0},lastProcessedCloseTime:null};
+    ledger.history=Array.isArray(ledger.history)?ledger.history:[];
+    ledger.totals={collected:0,sold:0,returned:0,overflow:0,...(ledger.totals||{})};
+    ledger.distributing=Array.isArray(ledger.distributing)?ledger.distributing:[];
+    const quote=Math.max(0,Number(candle.quoteVolume)||0);
+    const buy=clamp(Number(candle.takerBuyQuote)||0,0,quote);
+    const aligned=direction===1?buy:quote-buy;
+    const exitFlow=direction===1?quote-buy:buy;
+    // Distribute previously reversed inventory while the replacement bag
+    // continues collecting aligned flow below. Use later candles only, so the
+    // reversal candle cannot instantly complete its own distribution.
+    for(const dist of ledger.distributing) {
+      if(dist.completedAt||closeMs<=Number(dist.startedAt||0))continue;
+      const processed=Math.min(Math.max(0,Number(dist.remaining)||0),exitFlow);
+      if(processed>0) {
+        dist.processed=(Number(dist.processed)||0)+processed;
+        dist.remaining=Math.max(0,Number(dist.total)||0)-dist.processed;
+        dist.progress=Number(dist.total)>0?clamp(dist.processed/Number(dist.total)*100,0,100):100;
+        dist.lastUpdatedAt=candle.closeTime;
+        dist.events=(dist.events||[]).concat([{at:candle.closeTime,amount:processed,remaining:dist.remaining,source:"opposing_taker_flow_estimate"}]).slice(-100);
+      }
+      if(dist.remaining<=0&&!dist.completedAt) {
+        dist.completedAt=candle.closeTime;dist.progress=100;dist.status="DISTRIBUTION COMPLETE · ESTIMATED";
+        if(dist.originalBag) {
+          dist.originalBag.archived=true;dist.originalBag.completedAt=candle.closeTime;
+          dist.originalBag.outcome="distributed_estimate";
+          dist.originalBag.distributionProgress=100;
+          ledger.history=(ledger.history||[]).concat([dist.originalBag]).slice(-100);
+        }
+      } else {
+        dist.status="DISTRIBUTING · "+dist.progress.toFixed(1)+"%";
+      }
+    }
+    ledger.distributing=ledger.distributing.filter(d=>!d.completedAt).concat(ledger.distributing.filter(d=>d.completedAt).slice(-20));
+    const bag=ledger.current;
+    if(bag&&closeMs>=Number(bag.startedAt||0)&&!bag.archived) {
+      const range=Math.max(0,Number(candle.high)-Number(candle.low));
+      const overlapShare=(zone)=>{
+        if(!zone)return 0;
+        const overlap=Math.max(0,Math.min(Number(candle.high),Number(zone.high))-Math.max(Number(candle.low),Number(zone.low)));
+        const touches=overlap>0||(Number(candle.close)>=Number(zone.low)&&Number(candle.close)<=Number(zone.high))||
+          (Number(candle.open)>=Number(zone.low)&&Number(candle.open)<=Number(zone.high));
+        return touches?(range>0?clamp(overlap/range,0,1):1):0;
+      };
+      // Collection follows executed market-side flow continuously, not only
+      // while price is inside the original collection zone. This prevents a
+      // bag from freezing after price leaves or breaks through that zone.
+      // BUY ledger counts taker-buy notional; SELL ledger counts taker-sell
+      // notional. These are executed-flow estimates, not resting limit orders.
+      const collectionShare=overlapShare(bag.collectionZone);
+      const collectionNotional=aligned;
+      const cap=Math.max(0,Number(bag.capacity)||0);
+      const accepted=Math.min(collectionNotional,Math.max(0,cap-Number(bag.occupancy||0)));
+      const excess=Math.max(0,collectionNotional-accepted);
+      bag.occupancy=Math.min(cap,Math.max(0,Number(bag.occupancy)||0)+accepted);
+      bag.remaining=Math.max(0,cap-bag.occupancy);
+      bag.overflowNotional=(Number(bag.overflowNotional)||0)+excess;
+      ledger.totals.collected=(Number(ledger.totals.collected)||0)+accepted;
+      ledger.totals.overflow=(Number(ledger.totals.overflow)||0)+excess;
+      if(accepted>0) {
+        const side=direction===1?"taker_buy":"taker_sell";
+        const participant=direction===1?"buyers":"sellers";
+        bag.sourceBreakdown=bag.sourceBreakdown||{buyerFlow:0,sellerFlow:0};
+        if(direction===1)bag.sourceBreakdown.buyerFlow+=accepted;
+        else bag.sourceBreakdown.sellerFlow+=accepted;
+        bag.collectionCount=(Number(bag.collectionCount)||0)+1;
+        bag.lastCollectionAt=candle.closeTime;
+        bag.lastCollectionPrice=Number(candle.close);
+        bag.symbol=context.symbol||bag.symbol||null;
+        bag.timeframe=context.timeframe||bag.timeframe||null;
+        bag.events=(bag.events||[]).concat([{
+          type:"collected",at:candle.closeTime,amount:accepted,price:Number(candle.close),
+          symbol:context.symbol||null,timeframe:context.timeframe||null,
+          participant,side,source:"directional_executed_market_flow",
+          priceInsideCollectionZone:collectionShare>0
+        }]).slice(-200);
+      }
+      const exitShare=overlapShare(bag.destinationZone);
+      const sold=Math.min(bag.occupancy,exitFlow*exitShare);
+      if(sold>0) {
+        bag.occupancy=Math.max(0,bag.occupancy-sold);
+        bag.remaining=Math.max(0,cap-bag.occupancy);
+        bag.successfulSaleNotional=(Number(bag.successfulSaleNotional)||0)+sold;
+        ledger.totals.sold=(Number(ledger.totals.sold)||0)+sold;
+        bag.events.push({type:"partial_delivery_estimate",at:candle.closeTime,amount:sold,remaining:bag.occupancy,source:"destination_zone_opposing_flow_estimate"});
+      }
+      const reversal=bag.occupancy>0&&reversalStructure(history,-direction);
+      if(reversal) {
+        const returned=Math.max(0,Number(bag.occupancy)||0);
+        ledger.distributing.push({
+          id:bag.id+"-distribution-"+closeMs,direction,startedAt:closeMs,
+          total:returned,processed:0,remaining:returned,progress:0,
+          status:"DISTRIBUTION STARTED · 0%",
+          source:"confirmed_structure_reversal_then_opposing_taker_flow",
+          originalBag:bag,events:[{at:candle.closeTime,amount:returned,source:"confirmed_structure_reversal"}]
+        });
+        bag.distributionStartedAt=candle.closeTime;
+        bag.distributionTotal=returned;
+        bag.events.push({type:"distribution_started",at:candle.closeTime,amount:returned,source:"confirmed_structure_reversal"});
+        // Keep the previous bag visible in its distribution record and begin a
+        // fresh collection bag immediately; both processes now run together.
+        ledger.current=makeBag();
+      }
+      const soldOut=!reversal&&bag.occupancy<=0&&bag.successfulSaleNotional>0;
+      if(soldOut) {
+        bag.archived=true;bag.completedAt=candle.closeTime;
+        bag.outcome="delivered";
+        ledger.history=(ledger.history||[]).concat([bag]).slice(-100);
+        ledger.current=makeBag();
+      } else if(!reversal) {
+        bag.status=bag.remaining<=0?"CAPACITY FULL · AWAITING OPPOSING FLOW / REVERSAL":
+          bag.successfulSaleNotional>0?"PARTIALLY DELIVERED · COLLECTING MORE FLOW":"COLLECTING · DIRECTIONAL MARKET FLOW";
+      }
+    }
+    ledger.lastProcessedCloseTime=candle.closeTime;
+    ledger.updatedAt=candle.closeTime;
+    bg.directionalBags[key]=ledger;
+  }
+}
+
+function buildForwardScenario(bg,candle,history,context={}) {
+  const rows=(history||[]).filter(c=>Number(c.high)>0&&Number(c.low)>0&&Number(c.close)>0);
+  if(rows.length<16)return null;
+  const recent=rows.slice(-24),last=recent.at(-1),prior=recent.at(-2);
+  const ranges=[];
+  for(let i=1;i<recent.length;i++){
+    const c=recent[i],p=recent[i-1];
+    const tr=Math.max(Number(c.high)-Number(c.low),Math.abs(Number(c.high)-Number(p.close)),Math.abs(Number(c.low)-Number(p.close)));
+    if(tr>0&&Number.isFinite(tr))ranges.push(tr);
+  }
+  if(ranges.length<10)return null;
+  const atr=ranges.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,ranges.length);
+  const short=recent.slice(-12),previous=recent.slice(-24,-12);
+  const direction=candleDirection(short),priorDirection=previous.length>=8?candleDirection(previous):0;
+  const quote=short.reduce((sum,c)=>sum+Math.max(0,Number(c.quoteVolume)||0),0);
+  const buys=short.reduce((sum,c)=>sum+clamp(Number(c.takerBuyQuote)||0,0,Math.max(0,Number(c.quoteVolume)||0)),0);
+  const buyerShare=quote>0?buys/quote:0.5;
+  const corroborates=direction===1?buyerShare>=0.52:direction===-1?buyerShare<=0.48:false;
+  const stableTrend=direction!==0&&priorDirection===direction;
+  const pressure=stableTrend&&corroborates?(direction===1?"upward_pressure":"downward_pressure"):"mixed_pressure";
+  const close=Number(last.close),horizonBars=3;
+  const timeframeMs=Number(TF_MS[context.timeframe])||60000;
+  const radius=atr*Math.sqrt(horizonBars)*1.15;
+  const drift=pressure==="upward_pressure"?atr*0.35:pressure==="downward_pressure"?-atr*0.35:0;
+  const center=close+drift;
+  const lows=recent.slice(0,-1).map(c=>Number(c.low)).filter(Number.isFinite);
+  const highs=recent.slice(0,-1).map(c=>Number(c.high)).filter(Number.isFinite);
+  const scenario={
+    id:String(context.symbol||"")+"|"+String(context.timeframe||"")+"|"+String(candle.closeTime),
+    symbol:context.symbol||null,timeframe:context.timeframe||null,
+    createdAt:candle.closeTime,asOfPrice:close,
+    horizonBars,validUntil:new Date(Date.parse(candle.closeTime)+timeframeMs*horizonBars).toISOString(),
+    pressure,priorTrend:priorDirection,currentTrend:direction,
+    observedBuyerShare:buyerShare,
+    expectedRange:{low:Math.max(0,close-radius),high:close+radius},
+    centerEstimate:Math.max(0,center),
+    conditionalScenarios:{
+      continuation:{low:Math.max(0,center-radius*0.75),high:center+radius*0.75,condition:pressure==="mixed_pressure"?"Requires clearer trend and flow agreement":"Current trend and recent flow remain aligned"},
+      counterMove:{low:Math.max(0,close-Math.max(atr,radius*0.55)),high:close+Math.max(atr,radius*0.55),condition:"A move against the recent trend develops"},
+      rangeBound:{low:Math.max(0,close-atr*0.65),high:close+atr*0.65,condition:"Price remains within recent volatility"}
+    },
+    recentSupport:lows.length?Math.min(...lows):null,
+    recentResistance:highs.length?Math.max(...highs):null,
+    atrEstimate:atr,
+    evidence:{completedCandles:recent.length,trendAgreement:stableTrend,buyerShare:buyerShare,flowCorroboratesTrend:corroborates},
+    source:"completed_candle_ohlcv_scenario_model",
+    status:"FORWARD_SCENARIO · NOT A TRADE SIGNAL",
+    disclaimer:"A conditional educational projection from past completed candles. It is uncertain and must not be treated as a price promise or trading instruction."
+  };
+  const historyList=Array.isArray(bg.forwardScenarioHistory)?bg.forwardScenarioHistory:[];
+  for(const old of historyList){
+    if(!old.evaluatedAt&&Date.parse(candle.closeTime)>=Date.parse(old.validUntil)){
+      const actual=Number(candle.close),low=Number(old.expectedRange?.low),high=Number(old.expectedRange?.high),centerOld=Number(old.centerEstimate);
+      old.evaluatedAt=candle.closeTime;
+      old.outcome={observedClose:actual,withinExpectedRange:actual>=low&&actual<=high,
+        absoluteCenterError:Number.isFinite(centerOld)?Math.abs(actual-centerOld):null,
+        centerErrorPercent:centerOld>0?Math.abs(actual-centerOld)/centerOld*100:null};
+    }
+  }
+  bg.forwardScenarioHistory=historyList.slice(-119).concat([scenario]).slice(-120);
+  const evaluated=bg.forwardScenarioHistory.filter(x=>x.outcome).slice(-30);
+  bg.forwardScenarioEvaluation={evaluatedCount:evaluated.length,
+    withinRangeCount:evaluated.filter(x=>x.outcome.withinExpectedRange).length,
+    rangeContainmentRate:evaluated.length?evaluated.filter(x=>x.outcome.withinExpectedRange).length/evaluated.length:null,
+    lastEvaluatedAt:evaluated.at(-1)?.evaluatedAt||null,
+    source:"recorded_forward_scenario_vs_later_closed_candle"};
+  return scenario;
+}
+
+function processBackgroundCandle(bg,candle,history,parentDirection,context={}) {
+  const closeMs=Date.parse(candle.closeTime);
+  bg.forwardScenario=buildForwardScenario(bg,candle,history,context)||bg.forwardScenario||null;
+  updateBidirectionalBagLedgers(bg,candle,history,context);
   const previous=bg.lastClose;
   const zones=backgroundZones(history);
+  bg.mainDistributions=Array.isArray(bg.mainDistributions)?bg.mainDistributions:[];
+  // Recover every completed reversal journey into a durable distribution queue.
+  // Do not rely on a journey flag: older worker versions may have set that flag
+  // without persisting the queue record. A stable id makes this migration idempotent.
+  const prior=bg.journey;
+  if(prior?.completed&&prior.completionReason==="confirmed_market_reversal") {
+    const amount=Math.max(0,Number(prior.returnedUnsoldNotional)||Number(prior.occupancy)||0);
+    const distributionId="main-"+String(prior.startedAt||prior.capacityReachedAt||"legacy");
+    const alreadyQueued=bg.mainDistributions.some(d=>d.id===distributionId);
+    if(amount>0&&!alreadyQueued) {
+      const completedAt=Date.parse(prior.outcomeArchivedAt||prior.completedAt||prior.capacityReachedAt||candle.closeTime);
+      bg.mainDistributions.push({
+        id:distributionId,direction:Number(prior.direction)||1,
+        startedAt:Number.isFinite(completedAt)?completedAt:closeMs,
+        total:amount,processed:0,remaining:amount,progress:0,
+        status:"DISTRIBUTION STARTED · 0%",
+        source:"recovered_completed_reversal_using_saved_returned_notional",
+        recoveredAt:candle.closeTime
+      });
+      prior.distributionStartedAt=prior.distributionStartedAt||candle.closeTime;
+      prior.distributionTotal=amount;
+      prior.distributionQueueId=distributionId;
+    }
+  }
+  // Distribution uses opposing taker-side candle flow while the replacement
+  // journey independently collects its own directional flow.
+  for(const dist of bg.mainDistributions) {
+    if(dist.completedAt||closeMs<=Number(dist.startedAt||0))continue;
+    const q=Math.max(0,Number(candle.quoteVolume)||0);
+    const buy=clamp(Number(candle.takerBuyQuote)||0,0,q);
+    const opposing=Number(dist.direction)===1?q-buy:buy;
+    const amount=Math.min(Math.max(0,Number(dist.remaining)||0),opposing);
+    if(amount>0) {
+      dist.processed=(Number(dist.processed)||0)+amount;
+      dist.remaining=Math.max(0,Number(dist.total)||0)-dist.processed;
+      dist.progress=Number(dist.total)>0?clamp(dist.processed/Number(dist.total)*100,0,100):100;
+      dist.lastUpdatedAt=candle.closeTime;
+    }
+    if(dist.remaining<=0) {
+      dist.completedAt=candle.closeTime;dist.progress=100;
+      dist.status="DISTRIBUTION COMPLETE · ESTIMATED";
+    } else dist.status="DISTRIBUTING · "+dist.progress.toFixed(1)+"%";
+  }
+  bg.mainDistributions=bg.mainDistributions.slice(-30);
+  // Keep both local supply and demand maps for this timeframe, irrespective
+  // of the current bag direction. Parent trend is context, never an override.
+  bg.zoneMap=detectSupplyDemandZones(history);
+  bg.marketContext={localDirection:candleDirection(history),parentDirection:parentDirection||0,
+    alignment:!parentDirection?"NO_PARENT_CONTEXT":candleDirection(history)===parentDirection?"ALIGNED":"COUNTER_TREND",
+    updatedAt:candle.closeTime,source:"timeframe_independent_closed_ohlcv"};
   if(!bg.journey && !bg.nextBag) {
     const direction=candleDirection(history);
     const capacity=direction?estimateCapacity(history,direction):0;
@@ -173,7 +493,7 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
         status:nextZone?"COLLECTING · FIXED CAPACITY":"WAITING FOR COLLECTION ZONE",
         source:"background_candle_proxy"};
       bg.journey={direction,capacity,bag:0,rawBag:0,deliveryNotional:0,returnNotional:0,
-        startPrice:candle.open,targetPrice:direction===1?zones.supply:zones.demand,
+        startPrice:candle.open,targetPrice:capacityAwareDestination(history,direction,capacity,direction===1?zones.demand:zones.supply)?.price||(direction===1?zones.supply:zones.demand),
         startedAt:closeMs,capacityReachedAt:null,completed:false,destinationReached:false,
         status:"COLLECTING",source:"background_candle_proxy",occupancy:0,remaining:capacity};
       bg.events=(bg.events||[]).concat([{type:"journey_started",at:candle.closeTime,direction,source:"candle_proxy"}]).slice(-100);
@@ -200,8 +520,12 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     const movedToward=previous==null?true:(j.direction===1?candle.close>=previous:candle.close<=previous);
     const priorOccupancy=Number(j.occupancy)||0;
     j.rawBag=(Number(j.rawBag)||0)+aligned;
-    if(movedToward)addCappedDelivery(j,opposing,candle.closeTime);
-    else j.returnNotional=(Number(j.returnNotional)||0)+opposing;
+    // Current-bag progress follows the journey-aligned executed taker flow
+    // on every completed candle. Do not require the candle close to move in
+    // the journey direction; that price-direction gate caused valid flow to
+    // be discarded and left freshly promoted bags frozen at zero.
+    addCappedDelivery(j,aligned,candle.closeTime);
+    if(!movedToward)j.returnNotional=(Number(j.returnNotional)||0)+opposing;
     j.occupancy=clamp(Number(j.deliveryNotional)||0,0,Number(j.capacity)||0);
     j.bag=j.occupancy;
     j.remaining=Math.max(0,(Number(j.capacity)||0)-j.occupancy);
@@ -214,7 +538,29 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
       }]).slice(-100);
     }
     const full=j.capacity>0&&j.occupancy>=j.capacity*.999;
-    const reached=j.direction===1?candle.close>=j.targetPrice:candle.close<=j.targetPrice;
+    const target=Number(j.targetPrice)||0;
+    const wickTouched=target>0&&(j.direction===1?Number(candle.high)>=target:Number(candle.low)<=target);
+    const closeAccepted=target>0&&(j.direction===1?Number(candle.close)>=target:Number(candle.close)<=target);
+    // Record a target-region liquidity/structure observation even when the
+    // bag is not full. OHLCV only gives candle-level activity, not exact orders
+    // resting or executed at the target, so this is explicitly an estimate.
+    if(wickTouched) {
+      const observations=j.destinationLiquidityObservations||[];
+      const last=observations[observations.length-1];
+      if(!last||last.at!==candle.closeTime) {
+        observations.push({
+          at:candle.closeTime,targetPrice:target,direction:j.direction,
+          event:closeAccepted?"CLOSE_ACCEPTANCE_BEYOND_TARGET":"WICK_SWEEP_OF_TARGET_REGION",
+          candleHigh:Number(candle.high)||0,candleLow:Number(candle.low)||0,
+          candleClose:Number(candle.close)||0,
+          candleQuoteVolume:Math.max(0,Number(candle.quoteVolume)||0),
+          bagProgress:Number(j.capacity)>0?Math.min(100,Number(j.occupancy)/Number(j.capacity)*100):0,
+          source:"closed_candle_ohlcv_estimate"
+        });
+        j.destinationLiquidityObservations=observations.slice(-50);
+      }
+    }
+    const reached=closeAccepted;
     j.destinationReached=!!j.destinationReached||reached;
     // A full bag may finish either by reaching its destination or by a
     // confirmed structure reversal. Without this second exit, a full bag can
@@ -222,7 +568,7 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     const reversalConfirmed=full&&reversalStructure(history,-j.direction);
     j.reversalConfirmed=!!j.reversalConfirmed||!!reversalConfirmed;
     if(full&&!j.capacityReachedAt)j.capacityReachedAt=candle.closeTime;
-    j.status=j.destinationReached&&!full?"DESTINATION · INVENTORY REMAINING":
+    j.status=j.destinationReached&&!full?"DESTINATION TOUCHED · BAG "+(Number(j.capacity)>0?(Number(j.occupancy)/Number(j.capacity)*100).toFixed(1):"0")+"% PROCESSED · MONITORING LIQUIDITY / MARKET SHIFT":
       full&&j.destinationReached?"JOURNEY COMPLETE · DESTINATION REACHED":
       full&&j.reversalConfirmed?"JOURNEY COMPLETE · REVERSAL CONFIRMED":
       full?"BAG FULL · NEXT BAG COLLECTION ACTIVE":"PROCESSING BAG";
@@ -241,19 +587,59 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     if(full&&(j.destinationReached||j.reversalConfirmed)) {
       j.completed=true;
       j.completionReason=j.destinationReached?"destination_reached":"confirmed_market_reversal";
-      bg.events=(bg.events||[]).concat([{type:"journey_completed",at:candle.closeTime,reason:j.completionReason,source:"candle_proxy"}]).slice(-100);
+      const completedAmount=Math.min(Number(j.capacity)||0,Math.max(0,Number(j.occupancy)||0));
+      const completedOverflow=Math.max(0,Number(j.unaccountedFlowNotional)||0);
+      if(j.completionReason==="confirmed_market_reversal"&&!j.distributionStartedAt) {
+        const distAmount=completedAmount;
+        if(distAmount>0)bg.mainDistributions.push({id:"main-"+String(j.startedAt||closeMs),
+          direction:Number(j.direction)||1,startedAt:closeMs,total:distAmount,processed:0,
+          remaining:distAmount,progress:0,status:"DISTRIBUTION STARTED · 0%",
+          source:"opposing_taker_flow_estimate"});
+        j.distributionStartedAt=candle.closeTime;j.distributionTotal=distAmount;
+      }
+      if(!j.outcomeArchivedAt){
+        bg.totalOverflowNotional=(Number(bg.totalOverflowNotional)||0)+completedOverflow;
+        if(j.completionReason==="destination_reached"){
+          j.successfulSaleNotional=completedAmount;
+          j.returnedUnsoldNotional=0;
+          bg.totalSuccessfulSaleNotional=(Number(bg.totalSuccessfulSaleNotional)||0)+completedAmount;
+          bg.lastBagOutcome={outcome:"sold",amount:completedAmount,overflow:completedOverflow,at:candle.closeTime,reason:j.completionReason,source:"closed_candle_ohlcv_estimate"};
+        }else{
+          j.successfulSaleNotional=0;
+          j.returnedUnsoldNotional=completedAmount;
+          bg.totalReturnedUnsoldNotional=(Number(bg.totalReturnedUnsoldNotional)||0)+completedAmount;
+          bg.lastBagOutcome={outcome:"returned_unsold",amount:completedAmount,overflow:completedOverflow,at:candle.closeTime,reason:j.completionReason,source:"closed_candle_ohlcv_estimate"};
+        }
+        j.outcomeArchivedAt=candle.closeTime;
+      }
+      bg.events=(bg.events||[]).concat([{
+        type:"journey_completed",at:candle.closeTime,reason:j.completionReason,
+        amount:completedAmount,overflow:completedOverflow,outcome:bg.lastBagOutcome.outcome,source:"candle_proxy"
+      }]).slice(-100);
     }
   }
-  if(bg.nextBag&&(!j||j.completed||(Number(j.capacity)>0&&Number(j.occupancy)>=Number(j.capacity)*.999))&&closeMs>=Number(bg.nextBag.startedAt||0)) {
+  if(bg.nextBag&&closeMs>=Number(bg.nextBag.startedAt||0)) {
     const nb=bg.nextBag,quote=Math.max(0,Number(candle.quoteVolume)||0);
     const buy=clamp(Number(candle.takerBuyQuote)||0,0,quote);
     const aligned=nb.direction===1?buy:quote-buy;
     const zone=nb.collectionZone;
-    // OHLCV cannot isolate exact trades inside a zone. Count a candle only when
-    // its entire high-low range is inside the collection zone (conservative proxy).
-    const candleInside=!!zone&&candle.low>=Number(zone.low)&&candle.high<=Number(zone.high);
+    // OHLCV cannot isolate exact trades inside a zone. Requiring the whole
+    // candle range to stay inside the zone can leave collection stuck at zero.
+    // Accept candles that overlap the zone and prorate aligned quote volume by
+    // the fraction of the candle's price range overlapping it. This is an
+    // estimate, not exact trade-by-trade volume.
+    const candleRange=Math.max(0,Number(candle.high)-Number(candle.low));
+    const overlap=zone?Math.max(0,Math.min(Number(candle.high),Number(zone.high))-Math.max(Number(candle.low),Number(zone.low))):0;
+    const touchesZone=!!zone&&(
+      overlap>0 ||
+      (Number(candle.close)>=Number(zone.low)&&Number(candle.close)<=Number(zone.high)) ||
+      (Number(candle.open)>=Number(zone.low)&&Number(candle.open)<=Number(zone.high))
+    );
+    const zoneShare=touchesZone?(candleRange>0?clamp(overlap/candleRange,0,1):1):0;
     const fixedCapacity=Math.max(0,Number(nb.capacity)||0);
-    if(candleInside&&aligned>0&&Number(nb.raw)<fixedCapacity) {
+    // Start collecting from qualifying directional flow immediately; a
+    // price-zone touch is context, not a gate that can freeze the next bag.
+    if(aligned>0&&Number(nb.raw)<fixedCapacity) {
       const amount=Math.min(aligned,Math.max(0,fixedCapacity-(Number(nb.raw)||0)));
       nb.raw=(Number(nb.raw)||0)+amount;
       nb.contributions=(nb.contributions||[]).concat([{
@@ -265,10 +651,18 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
     nb.raw=nb.occupancy;
     nb.remaining=Math.max(0,fixedCapacity-nb.occupancy);
     nb.remainingEstimate=nb.remaining;
-    const reversal=reversalStructure(history,nb.direction)&&nb.raw>0;
+    const reversal=reversalStructure(history,nb.direction);
     nb.reversalConfirmed=!!nb.reversalConfirmed||!!reversal;
+    nb.capacityProgress= fixedCapacity>0?Math.min(100,Number(nb.raw)/fixedCapacity*100):0;
+    nb.destinationModel=capacityAwareDestination(history,nb.direction,Math.max(1,fixedCapacity),nb.collectionZone);
+    if(nb.destinationModel)nb.targetPrice=nb.destinationModel.price;
     nb.status=!zone?"WAITING FOR COLLECTION ZONE":reversal?"REVERSAL CONFIRMED · FINALIZING BAG":"COLLECTING · CAPACITY GROWS UNTIL REVERSAL";
-    if(nb.reversalConfirmed&&zones&&bg.journey?.completed) {
+    // A destination-confirmed full bag rolls into its already-observed opposite-side
+    // journey immediately. A structural reversal can also promote once collection
+    // has begun. This avoids leaving a completed bag frozen while waiting for a
+    // second reversal signal after its destination has already been accepted.
+    const destinationRollover=!!(bg.journey?.completed&&bg.journey?.completionReason==="destination_reached");
+    if((nb.reversalConfirmed||destinationRollover)&&zones&&bg.journey?.completed) {
       const accumulated=Number(nb.raw)||0;
       const additionalCapacity=estimateCapacity(history,nb.direction);
       const capacity=accumulated+Math.max(0,additionalCapacity);
@@ -280,18 +674,30 @@ function processBackgroundCandle(bg,candle,history,parentDirection) {
       bg.journey={direction:nb.direction,capacity,bag:accumulated,rawBag:accumulated,
         occupancy:accumulated,remaining:Math.max(0,additionalCapacity),
         deliveryNotional:accumulated,returnNotional:0,startPrice:candle.close,
-        targetPrice:nb.targetPrice||(nb.direction===1?zones.supply:zones.demand),
+        targetPrice:capacityAwareDestination(history,nb.direction,capacity,nb.collectionZone)?.price||nb.targetPrice||(nb.direction===1?zones.supply:zones.demand),
+        destinationModel:capacityAwareDestination(history,nb.direction,capacity,nb.collectionZone),
         startedAt:closeMs,swingStartTime:nb.collectionZone?.startTime||nb.startedAt,
         capacityReachedAt:null,completed:false,destinationReached:false,
         occupancyHistory:[{at:candle.closeTime,occupancy:accumulated,capacity,
           increment:accumulated,percent:capacity>0?accumulated/capacity*100:0,
           source:"reversal_zone_accumulation"}],
-        status:"ACTIVE SWING · ACCUMULATED AMOUNT + REMAINING CAPACITY",
+        status:destinationRollover?"NEW JOURNEY ACTIVE · DESTINATION ROLLOVER":"ACTIVE SWING · ACCUMULATED AMOUNT + REMAINING CAPACITY",
         source:"background_candle_proxy",promotedFromNextBag:true,
         swingAccumulated:accumulated,additionalSwingCapacity:Math.max(0,additionalCapacity),
-        finalizedCollection:{amount:accumulated,at:candle.closeTime,reason:"confirmed_market_reversal",contributions:nb.contributions||[]}};
-      bg.events=(bg.events||[]).concat([{type:"next_bag_promoted",at:candle.closeTime,capacity,reversalConfirmed:true,source:"candle_proxy"}]).slice(-100);
-      bg.nextBag=null;
+        finalizedCollection:{amount:accumulated,at:candle.closeTime,reason:destinationRollover?"destination_reached_rollover":"confirmed_market_reversal",contributions:nb.contributions||[]}};
+      bg.events=(bg.events||[]).concat([{type:"next_bag_promoted",at:candle.closeTime,capacity,reversalConfirmed:!!nb.reversalConfirmed,destinationRollover,source:"candle_proxy"}]).slice(-100);
+      // Prepare the following bag in the same transaction so the dashboard's
+      // next-collection/total-capacity figure also rolls forward immediately.
+      const followingDirection=-nb.direction;
+      const followingCapacity=estimateCapacity(history,followingDirection);
+      const followingZone=backgroundEntryZone(history,followingDirection);
+      bg.nextBag={direction:followingDirection,capacity:followingCapacity,
+        remainingEstimate:followingCapacity,raw:0,occupancy:0,remaining:followingCapacity,
+        startedAt:closeMs,collectionZone:followingZone,
+        targetPrice:followingDirection===1?zones.supply:zones.demand,
+        contributions:[],reversalConfirmed:false,capacityLockedAtStart:true,
+        status:followingZone?"COLLECTING · FIXED CAPACITY":"WAITING FOR COLLECTION ZONE",
+        source:"background_candle_proxy"};
     }
   }
   bg.lastClose=candle.close;
@@ -403,10 +809,33 @@ async function recordBackgroundTimeframes() {
           ? marketData[parentTf].filter(c=>Date.parse(c.closeTime)<=Date.parse(candle.closeTime))
           : [];
         const parentDirection=candleDirection(parentHistory);
-        processBackgroundCandle(bg,candle,history,parentDirection);
+        processBackgroundCandle(bg,candle,history,parentDirection,{symbol,timeframe:interval});
         processed++;
       }
+      // Seed a current forward scenario from the latest completed candle even
+      // when this timeframe has not closed a new candle during this worker run.
+      // This prevents higher timeframes from remaining blank simply because
+      // their next candle has not closed yet.
+      if(!bg.forwardScenario&&candles.length>=16) {
+        bg.forwardScenario=buildForwardScenario(bg,candles.at(-1),candles,{symbol,timeframe:interval})||null;
+      }
       if(firstInitialization)bg.replaySeeded=true;
+      // Seeded journeys are installed without replaying old candles, so
+      // processBackgroundCandle may not run on that initialization pass.
+      // Always create the opposite-side carry bag here for every timeframe.
+      if(bg.journey&&!bg.journey.completed&&!bg.nextBag) {
+        const nextDirection=-Number(bg.journey.direction);
+        const nextCapacity=estimateCapacity(candles,nextDirection);
+        const collectionZone=backgroundEntryZone(candles,nextDirection);
+        const destinationModel=capacityAwareDestination(candles,nextDirection,Math.max(1,nextCapacity),collectionZone);
+        const structuralZones=backgroundZones(candles);
+        bg.nextBag={direction:nextDirection,capacity:nextCapacity,remainingEstimate:nextCapacity,
+          raw:0,occupancy:0,remaining:nextCapacity,startedAt:Date.parse(bg.lastProcessedCloseTime||candles.at(-1).closeTime),
+          collectionZone,targetPrice:destinationModel?.price||(nextDirection===1?structuralZones?.supply:structuralZones?.demand),
+          destinationModel,contributions:[],reversalConfirmed:false,capacityLockedAtStart:true,
+          status:collectionZone?"COLLECTING · CAPACITY GROWS UNTIL REVERSAL":"WAITING FOR COLLECTION ZONE",
+          source:"background_candle_proxy"};
+      }
       // Keep the estimated carry capacity fixed; only collected contents change.
       if(bg.nextBag) {
         const nb=bg.nextBag;
