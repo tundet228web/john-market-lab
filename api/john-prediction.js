@@ -13,8 +13,8 @@ function buildScenario(rows,symbol,tf,livePrice,oldBg){
  if(ranges.length<2)return null;
  const atr=ranges.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,ranges.length);
  const short=recent.slice(-12),previous=recent.slice(-24,-12),dir=direction(short),priorDir=direction(previous);
- const quote=short.reduce((s,c)=>s+c.quoteVolume,0),buys=short.reduce((s,c)=>s+c.takerBuyQuote,0),buyerShare=quote>0?buys/quote:.5;
- const flowAligned=dir===1?buyerShare>=.52:dir===-1?buyerShare<=.48:false;
+ const flowRows=short.filter(c=>Number.isFinite(c.takerBuyQuote)&&c.takerBuyQuote!==null&&Number.isFinite(c.quoteVolume)&&c.quoteVolume>0),quote=flowRows.reduce((s,c)=>s+c.quoteVolume,0),buys=flowRows.reduce((s,c)=>s+c.takerBuyQuote,0),flowAvailable=flowRows.length>=Math.min(8,short.length)&&quote>0,buyerShare=flowAvailable?buys/quote:null;
+ const flowAligned=flowAvailable&&(dir===1?buyerShare>=.52:dir===-1?buyerShare<=.48:false);
  const trendAligned=dir!==0&&priorDir===dir;
  const directional=trendAligned&&flowAligned;
  const pressure=directional?(dir===1?"upward_pressure":"downward_pressure"):"mixed_pressure";
@@ -22,8 +22,8 @@ function buildScenario(rows,symbol,tf,livePrice,oldBg){
  const horizonBars=3,radius=atr*Math.sqrt(horizonBars)*1.15,drift=pressure==="upward_pressure"?atr*.35:pressure==="downward_pressure"?-atr*.35:0,center=price+drift;
  const support=Math.min(...recent.slice(0,-1).map(c=>c.low)),resistance=Math.max(...recent.slice(0,-1).map(c=>c.high));
  const createdAt=new Date().toISOString(),validUntil=new Date(Date.now()+(TF_MS[tf]||60000)*horizonBars).toISOString();
- const confidenceEvidence={trendAgreement:trendAligned,flowCorroboratesTrend:flowAligned,buyerShare,completedCandles:recent.length,priorTrend:priorDir,currentTrend:dir};
- const evidenceScore=Math.round((trendAligned?35:0)+(flowAligned?35:0)+(Math.min(1,Math.abs(buyerShare-.5)/.15)*15)+(recent.length>=24?15:8));
+ const confidenceEvidence={trendAgreement:trendAligned,flowDataAvailable:flowAvailable,flowCorroboratesTrend:flowAvailable?flowAligned:null,buyerShare,flowCandles:flowRows.length,completedCandles:recent.length,priorTrend:priorDir,currentTrend:dir};
+ const evidenceScore=Math.round((trendAligned?35:0)+(flowAvailable?(flowAligned?35:0)+(Math.min(1,Math.abs(buyerShare-.5)/.15)*15):0)+(recent.length>=24?15:8));
  const scenario={id:symbol+"|"+tf+"|"+Date.now(),symbol,timeframe:tf,createdAt,asOfPrice:price,horizonBars,validUntil,pressure,scenarioMode:directional?"directional_evidence_aligned":"neutral_range_fallback",priorTrend:priorDir,currentTrend:dir,observedBuyerShare:buyerShare,expectedRange:{low:Math.max(0,price+Math.min(0,drift)-radius),high:price+Math.max(0,drift)+radius},centerEstimate:Math.max(0,center),conditionalScenarios:{continuation:{low:Math.max(0,center-radius*.75),high:center+radius*.75,condition:"Requires trend and flow to remain aligned"},counterMove:{low:Math.max(0,price-Math.max(atr,radius*.55)),high:price+Math.max(atr,radius*.55),condition:"A move against recent direction develops"},rangeBound:{low:Math.max(0,price-atr*.65),high:price+atr*.65,condition:"Price remains within recent volatility"}},recentSupport:support,recentResistance:resistance,atrEstimate:atr,evidence:confidenceEvidence,evidenceScore,source:"fresh_completed_candles_plus_live_price_snapshot",status:"FORWARD_SCENARIO · EDUCATIONAL ONLY",disclaimer:directional?"A conditional projection based on completed candles and the latest available price snapshot. No forecast is guaranteed; evidence score is not a probability of success.":"Neutral range-only fallback: recent evidence is mixed, flat, or insufficient for a directional reading. The band describes observed volatility, not an expected direction or guaranteed outcome.",takeProfitReference:directional?(dir===1?price+radius:Math.max(0,price-radius)):null,stopLossReference:directional?(dir===1?Math.max(0,price-atr):price+atr):null,invalidationReference:directional?(dir===1?support:resistance):null};
  const history=Array.isArray(oldBg.forwardScenarioHistory)?oldBg.forwardScenarioHistory:[];
  const lastClosed=recent.at(-1);
@@ -51,7 +51,7 @@ async function fetchMarketData(symbol,tf){
   const url=new URL("https://api.bybit.com/v5/market/kline");url.searchParams.set("category","spot");url.searchParams.set("symbol",symbol);url.searchParams.set("interval",interval);url.searchParams.set("limit","1000");
   const response=await fetch(url);if(!response.ok)throw new Error("HTTP "+response.status);
   const data=await response.json();if(data.retCode!==0||!Array.isArray(data.result?.list))throw new Error(data.retMsg||"No candle data");
-  let bars=data.result.list.map(k=>({openTime:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[6])||0,takerBuyQuote:0}));
+  let bars=data.result.list.map(k=>({openTime:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[6])||0,takerBuyQuote:null}));
   bars.sort((a,b)=>a.openTime-b.openTime);
   if(tf==="8h"||tf==="3d"){
    const duration=TF_MS[tf],groups=new Map();
