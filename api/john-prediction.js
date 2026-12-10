@@ -7,24 +7,47 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function send(res,status,body){res.status(status).setHeader("Cache-Control","no-store");res.json(body);}
 async function db(path,options={}){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{...options,headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+SUPABASE_KEY,"Content-Type":"application/json",Prefer:options.method==="POST"?"resolution=merge-duplicates,return=representation":"return=representation",...(options.headers||{})}});const t=await r.text();if(!r.ok)throw new Error("Database HTTP "+r.status+": "+t.slice(0,250));return t?JSON.parse(t):null;}
 function direction(rows){if(rows.length<8)return 0;const net=rows.at(-1).close-rows[0].open;return Math.abs(net)<1e-12?0:net>0?1:-1;}
-function buildScenario(rows,symbol,tf,livePrice,oldBg){
+function multiTimeframeContext(rows,selectedTf){
+ const weights=rows.map(row=>{
+  if(row.timeframe===selectedTf)return null;
+  const bg=row.state?.backgroundJohn||{},scenario=bg.forwardScenario||{};
+  let d=Number(bg.marketContext?.localDirection)||Number(scenario.currentTrend)||0;
+  if(!d&&scenario.pressure==="upward_pressure")d=1;
+  if(!d&&scenario.pressure==="downward_pressure")d=-1;
+  if(!d)return null;
+  const duration=TF_MS[row.timeframe]||TF_MS["15m"],selected=TF_MS[selectedTf]||TF_MS["15m"];
+  const proximity=1/(1+Math.abs(Math.log(duration/selected)));
+  return {timeframe:row.timeframe,direction:Math.sign(d),weight:proximity};
+ }).filter(Boolean);
+ const total=weights.reduce((s,x)=>s+x.weight,0);
+ return {score:total?weights.reduce((s,x)=>s+x.direction*x.weight,0)/total:0,used:weights.length,readings:weights};
+}
+function buildScenario(rows,symbol,tf,livePrice,oldBg,multiTf={score:0,used:0,readings:[]}){
  const recent=rows.slice(-24);if(recent.length<3)return null;
  const ranges=[];for(let i=1;i<recent.length;i++){const c=recent[i],p=recent[i-1];const tr=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));if(tr>0)ranges.push(tr);}
  if(ranges.length<2)return null;
  const atr=ranges.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,ranges.length);
  const short=recent.slice(-12),previous=recent.slice(-24,-12),dir=direction(short),priorDir=direction(previous);
  const flowRows=short.filter(c=>Number.isFinite(c.takerBuyQuote)&&c.takerBuyQuote!==null&&Number.isFinite(c.quoteVolume)&&c.quoteVolume>0),quote=flowRows.reduce((s,c)=>s+c.quoteVolume,0),buys=flowRows.reduce((s,c)=>s+c.takerBuyQuote,0),flowAvailable=flowRows.length>=Math.min(8,short.length)&&quote>0,buyerShare=flowAvailable?buys/quote:null;
- const flowAligned=flowAvailable&&(dir===1?buyerShare>=.52:dir===-1?buyerShare<=.48:false);
+ const momentum=(bars,n)=>{if(bars.length<2)return null;const from=bars[Math.max(0,bars.length-1-n)].close,last=bars.at(-1).close,denom=atr*Math.sqrt(Math.min(n,bars.length-1));return denom>0?clamp((last-from)/denom,-1,1):0;};
+ const m3=momentum(recent,3),m8=momentum(recent,8),m16=momentum(recent,16);
+ const bodyRows=short.filter(x=>x.high>x.low),bodyScore=bodyRows.length?bodyRows.reduce((s,x)=>s+clamp((x.close-x.open)/(x.high-x.low),-1,1),0)/bodyRows.length:null;
+ const hi=Math.max(...recent.map(x=>x.high)),lo=Math.min(...recent.map(x=>x.low)),lastClose=recent.at(-1).close;
+ const rangeScore=hi>lo?clamp(((lastClose-lo)/(hi-lo)-.5)*2,-1,1):null;
+ const flowScore=flowAvailable?clamp((buyerShare-.5)/.15,-1,1):null;
+ const components=[{name:"short_momentum",value:m3,weight:.22},{name:"medium_momentum",value:m8,weight:.22},{name:"longer_momentum",value:m16,weight:.18},{name:"candle_body_pressure",value:bodyScore,weight:.12},{name:"recent_range_position",value:rangeScore,weight:.08},{name:"buyer_flow",value:flowScore,weight:.08},{name:"other_timeframes",value:multiTf.score,weight:multiTf.used? .10:0}];
+ const available=components.filter(x=>x.value!==null&&x.weight>0),weightTotal=available.reduce((s,x)=>s+x.weight,0);
+ const calculationScore=weightTotal?available.reduce((s,x)=>s+x.value*x.weight,0)/weightTotal:0;
+ const bias=calculationScore>.08?"upward_pressure":calculationScore<-.08?"downward_pressure":"mixed_pressure";
  const trendAligned=dir!==0&&priorDir===dir;
- const directional=trendAligned&&flowAligned;
- const pressure=directional?(dir===1?"upward_pressure":"downward_pressure"):"mixed_pressure";
+ const flowAligned=flowAvailable?(dir===1?buyerShare>=.52:dir===-1?buyerShare<=.48:false):null;
  const price=livePrice>0?livePrice:recent.at(-1).close;
- const horizonBars=3,radius=atr*Math.sqrt(horizonBars)*1.15,drift=pressure==="upward_pressure"?atr*.35:pressure==="downward_pressure"?-atr*.35:0,center=price+drift;
+ const horizonBars=3,radius=atr*Math.sqrt(horizonBars)*1.15,drift=calculationScore*atr*.8,center=price+drift;
  const support=Math.min(...recent.slice(0,-1).map(c=>c.low)),resistance=Math.max(...recent.slice(0,-1).map(c=>c.high));
  const createdAt=new Date().toISOString(),validUntil=new Date(Date.now()+(TF_MS[tf]||60000)*horizonBars).toISOString();
- const confidenceEvidence={trendAgreement:trendAligned,flowDataAvailable:flowAvailable,flowCorroboratesTrend:flowAvailable?flowAligned:null,buyerShare,flowCandles:flowRows.length,completedCandles:recent.length,priorTrend:priorDir,currentTrend:dir};
- const evidenceScore=Math.round((trendAligned?35:0)+(flowAvailable?(flowAligned?35:0)+(Math.min(1,Math.abs(buyerShare-.5)/.15)*15):0)+(recent.length>=24?15:8));
- const scenario={id:symbol+"|"+tf+"|"+Date.now(),symbol,timeframe:tf,createdAt,asOfPrice:price,horizonBars,validUntil,pressure,scenarioMode:directional?"directional_evidence_aligned":"neutral_range_fallback",priorTrend:priorDir,currentTrend:dir,observedBuyerShare:buyerShare,expectedRange:{low:Math.max(0,price+Math.min(0,drift)-radius),high:price+Math.max(0,drift)+radius},centerEstimate:Math.max(0,center),conditionalScenarios:{continuation:{low:Math.max(0,center-radius*.75),high:center+radius*.75,condition:"Requires trend and flow to remain aligned"},counterMove:{low:Math.max(0,price-Math.max(atr,radius*.55)),high:price+Math.max(atr,radius*.55),condition:"A move against recent direction develops"},rangeBound:{low:Math.max(0,price-atr*.65),high:price+atr*.65,condition:"Price remains within recent volatility"}},recentSupport:support,recentResistance:resistance,atrEstimate:atr,evidence:confidenceEvidence,evidenceScore,source:"fresh_completed_candles_plus_live_price_snapshot",status:"FORWARD_SCENARIO · EDUCATIONAL ONLY",disclaimer:directional?"A conditional projection based on completed candles and the latest available price snapshot. No forecast is guaranteed; evidence score is not a probability of success.":"Neutral range-only fallback: recent evidence is mixed, flat, or insufficient for a directional reading. The band describes observed volatility, not an expected direction or guaranteed outcome.",takeProfitReference:directional?(dir===1?price+radius:Math.max(0,price-radius)):null,stopLossReference:directional?(dir===1?Math.max(0,price-atr):price+atr):null,invalidationReference:directional?(dir===1?support:resistance):null};
+ const evidenceScore=Math.round(Math.abs(calculationScore)*100);
+ const confidence=Math.abs(calculationScore)>=.55?"stronger calculated evidence":Math.abs(calculationScore)>=.28?"moderate calculated evidence":"weak calculated evidence";
+ const scenario={id:symbol+"|"+tf+"|"+Date.now(),symbol,timeframe:tf,createdAt,asOfPrice:price,horizonBars,validUntil,pressure:bias,forecastBias:bias==="upward_pressure"?"upward_tilt":bias==="downward_pressure"?"downward_tilt":"balanced",scenarioMode:bias==="mixed_pressure"?"calculated_balanced_estimate":"calculated_directional_estimate",priorTrend:priorDir,currentTrend:dir,observedBuyerShare:buyerShare,expectedRange:{low:Math.max(0,center-radius),high:Math.max(0,center+radius)},centerEstimate:Math.max(0,center),conditionalScenarios:{continuation:{low:Math.max(0,center-radius*.75),high:Math.max(0,center+radius*.75),condition:"A calculated tilt scenario; direction can change as new completed candles arrive"},counterMove:{low:Math.max(0,price-Math.max(atr,radius*.55)),high:price+Math.max(atr,radius*.55),condition:"An alternative counter-move scenario"},rangeBound:{low:Math.max(0,price-atr*.65),high:price+atr*.65,condition:"A balanced scenario within recent volatility"}},recentSupport:support,recentResistance:resistance,atrEstimate:atr,evidence:{trendAgreement:trendAligned,flowDataAvailable:flowAvailable,flowCorroboratesTrend:flowAligned,buyerShare,flowCandles:flowRows.length,completedCandles:recent.length,priorTrend:priorDir,currentTrend:dir,calculationScore,momentum3:m3,momentum8:m8,momentum16:m16,candleBodyPressure:bodyScore,rangePosition:rangeScore,otherTimeframeScore:multiTf.score,otherTimeframesUsed:multiTf.used,components:components.map(x=>({...x,contributed:x.value!==null&&x.weight>0}))},evidenceScore,confidenceLabel:confidence,source:"multi_factor_completed_candle_and_cross_timeframe_calculation",status:"SIMULATED FORWARD SCENARIO · EDUCATIONAL ONLY",disclaimer:"Best-estimate simulated scenario calculated from momentum, candle structure, volatility, available buyer-flow data and saved readings from other timeframes. Weak or conflicting evidence produces a balanced estimate. This is not a trade instruction or a guaranteed outcome.",takeProfitReference:null,stopLossReference:null,invalidationReference:null};
  const history=Array.isArray(oldBg.forwardScenarioHistory)?oldBg.forwardScenarioHistory:[];
  const lastClosed=recent.at(-1);
  for(const old of history){if(!old.evaluatedAt&&Date.parse(lastClosed.closeTime)>=Date.parse(old.validUntil)){const actual=lastClosed.close,lo=Number(old.expectedRange?.low),hi=Number(old.expectedRange?.high),mid=Number(old.centerEstimate);old.evaluatedAt=lastClosed.closeTime;old.outcome={observedClose:actual,withinExpectedRange:actual>=lo&&actual<=hi,absoluteCenterError:Number.isFinite(mid)?Math.abs(actual-mid):null,centerErrorPercent:mid>0?Math.abs(actual-mid)/mid*100:null};}}
@@ -79,13 +102,13 @@ module.exports=async(req,res)=>{
   const market=await fetchMarketData(symbol,tf),rows=market.rows;
   if(rows.length<3)return send(res,422,{error:"Not enough completed candles: at least 3 valid closed candles are required even for a neutral fallback scenario.",detail:"The market feed returned only "+rows.length+" completed candles for "+tf+"."});
   const live=market.livePrice||rows.at(-1).close;
-  const existing=await db("john_timeframe_states?select=state,replay_status,replay_source,candles_processed&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(tf)+"&model_version=eq."+MODEL_VERSION+"&limit=1");
-  const row=existing[0]||{},saved=row.state||{},bg=saved.backgroundJohn||{};
-  const built=buildScenario(rows,symbol,tf,live,bg);if(!built)return send(res,422,{error:"Could not calculate a scenario from the available candle history."});
+  const existing=await db("john_timeframe_states?select=timeframe,state,replay_status,replay_source,candles_processed&symbol=eq."+encodeURIComponent(symbol)+"&model_version=eq."+MODEL_VERSION+"&limit=15");
+  const row=existing.find(x=>x.timeframe===tf)||{},saved=row.state||{},bg=saved.backgroundJohn||{},multiTf=multiTimeframeContext(existing,tf);
+  const built=buildScenario(rows,symbol,tf,live,bg,multiTf);if(!built)return send(res,422,{error:"Could not calculate a scenario from the available candle history."});
   built.scenario.marketDataSource=market.source;built.scenario.source="completed_market_candles_plus_live_price_snapshot";
   const nextBg={...bg,forwardScenario:built.scenario,forwardScenarioHistory:built.history,forwardScenarioEvaluation:built.evaluation,forwardScenarioGeneratedAt:built.scenario.createdAt,forwardScenarioCadenceMinutes:10};
   const nextState={...saved,backgroundJohn:nextBg};
   const savedRows=await db("john_timeframe_states?on_conflict=symbol,timeframe,model_version",{method:"POST",body:JSON.stringify({symbol,timeframe:tf,model_version:MODEL_VERSION,state:nextState,replay_status:row.replay_status||"not_started",replay_source:row.replay_source||"live_only",candles_processed:row.candles_processed||0,last_market_event_at:rows.at(-1).closeTime,last_saved_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
-  return send(res,200,{generated:true,mode:"forward_only",state:{symbol,timeframe:tf,state:nextState},scenario:built.scenario,evaluation:built.evaluation});
+  return send(res,200,{generated:true,mode:"multi_factor_forward_estimate",timeframesConsulted:multiTf.used+1,otherTimeframeContext:{score:multiTf.score,readings:multiTf.readings},state:{symbol,timeframe:tf,state:nextState},scenario:built.scenario,evaluation:built.evaluation});
  }catch(e){return send(res,502,{error:"Could not generate a fresh forward prediction.",detail:String(e.message||e).slice(0,250)});}
 };
