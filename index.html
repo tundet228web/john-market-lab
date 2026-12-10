@@ -147,6 +147,7 @@ main#dashboardPage{margin-left:238px}
 <div class="metric"><span>Space left in John's bag</span><b id="homeRemainingBag">—</b><small id="homeRemainingBagDetail">Total bag size minus the amount already collected</small></div>
 <div class="metric"><span>John's bag target processed</span><b id="homeProgress">—</b><small id="homeProgressDetail">Waiting for calculation</small></div>
 <div class="metric"><span>Next bag collection</span><b id="homeNextBag">—</b><small id="homeNextBagDetail">Waiting for previous journey</small></div>
+<div class="metric"><span>Distributing previous bag</span><b id="homeDistributing">—</b><small id="homeDistributingDetail">No distribution in progress</small></div>
 <div class="metric"><span>Overflow recorded</span><b id="homeOverflow">—</b><small id="homeOverflowDetail">Flow beyond current bag capacity</small></div>
 <div class="metric"><span>Returned unsold goods</span><b id="homeReturned">—</b><small id="homeReturnedDetail">Recorded separately; not counted as a sale</small></div>
 <div class="metric"><span>Last completed bag outcome</span><b id="homeBagOutcome">—</b><small id="homeBagOutcomeDetail">Waiting for a completed journey</small></div>
@@ -308,6 +309,20 @@ function syncDashboardSummary(){
   const nextEl=$("homeNextBag"),nextDetail=$("homeNextBagDetail");
   if(nextEl)nextEl.textContent=fmtUSD(nextAmount)+" / "+(Number(snap.nb.capacity)>0?fmtUSD(Number(snap.nb.capacity)):"capacity pending");
   if(nextDetail)nextDetail.textContent=(snap.nextBagLive>0?"LIVE FORMING-CANDLE ESTIMATE · ":"")+ (snap.nb.direction===1?"BUY":"SELL")+" collection zone "+(snap.nb.collectionZone?fmt(snap.nb.collectionZone.low)+"–"+fmt(snap.nb.collectionZone.high):"not established");
+ }
+ const distributionEl=$("homeDistributing"),distributionDetail=$("homeDistributingDetail");
+ if(distributionEl&&distributionDetail){
+  const active=snap.distributions||[];
+  if(active.length){
+   const total=active.reduce((sum,item)=>sum+Math.max(0,Number(item.total)||0),0);
+   const remainingTotal=active.reduce((sum,item)=>sum+Math.max(0,Number(item.remaining)||0),0);
+   const processed=Math.max(0,total-remainingTotal);
+   distributionEl.textContent=fmtUSD(remainingTotal)+" remaining";
+   distributionDetail.textContent=fmtUSD(processed)+" distributed · "+(total>0?(processed/total*100).toFixed(1):"0")+"% · estimated opposing flow";
+  }else{
+   distributionEl.textContent="—";
+   distributionDetail.textContent="No distribution in progress";
+  }
  }
  const overflowEl=$("homeOverflow"),overflowDetail=$("homeOverflowDetail");
  if(overflowEl)overflowEl.textContent=fmtUSD(overflow);
@@ -1539,20 +1554,16 @@ function backgroundLiveJourneySnapshot(tf){
  // worker's saved raw amount contains completed candles only, so add this
  // forming candle estimate for display without writing it back to storage.
  let nextBagLive=0;
- // Collect the carry bag in parallel with the current bag on every timeframe.
- // Only its own collection-zone overlap controls eligibility.
+ // The next bag collects qualifying directional flow in parallel; the zone
+ // remains a reference level and cannot prevent collection from restarting.
  const collectionActive=!!(nb&&fresh&&Date.now()>=Number(nb.startedAt||0));
- const zone=nb?.collectionZone;
- if(collectionActive&&zone){
+ if(collectionActive){
   const q=Math.max(0,Number(live.quoteVolume)||0),b=clamp(Number(live.takerBuyQuoteVolume)||0,0,q);
   const aligned=Number(nb.direction)===1?b:q-b;
-  const range=Math.max(0,Number(live.h)-Number(live.l));
-  const overlap=Math.max(0,Math.min(Number(live.h),Number(zone.high))-Math.max(Number(live.l),Number(zone.low)));
-  const touches=overlap>0||(Number(live.c)>=Number(zone.low)&&Number(live.c)<=Number(zone.high))||(Number(live.o)>=Number(zone.low)&&Number(live.o)<=Number(zone.high));
-  const share=touches?(range>0?clamp(overlap/range,0,1):1):0;
-  nextBagLive=Math.min(Math.max(0,Number(nb.capacity)-Number(nb.raw||nb.occupancy||0)),aligned*share);
+  nextBagLive=Math.min(Math.max(0,Number(nb.capacity)-Number(nb.raw||nb.occupancy||0)),aligned);
  }
- return {bg,j,nb,live,fresh,cap,bag,delivery:base,overflow,returned,lastOutcome,percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag),nextBagLive,nextBagProjected:Math.min(Math.max(0,Number(nb?.capacity)||0),Math.max(0,Number(nb?.raw??nb?.occupancy)||0)+nextBagLive)};
+ const distributions=(bg.mainDistributions||[]).filter(item=>!item.completedAt);
+ return {bg,j,nb,live,fresh,cap,bag,delivery:base,overflow,returned,lastOutcome,distributions,percent:cap>0?Math.max(0,Math.min(100,bag/cap*100)):0,remaining:Math.max(0,cap-bag),nextBagLive,nextBagProjected:Math.min(Math.max(0,Number(nb?.capacity)||0),Math.max(0,Number(nb?.raw??nb?.occupancy)||0)+nextBagLive)};
 }
 function renderAllTimeframePost100(){
  const host=$("allTimeframePost100Rows");if(!host)return;
