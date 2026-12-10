@@ -32,20 +32,57 @@ function buildScenario(rows,symbol,tf,livePrice,oldBg){
  const evaluation={evaluatedCount:evaluated.length,withinRangeCount:evaluated.filter(x=>x.outcome.withinExpectedRange).length,rangeContainmentRate:evaluated.length?evaluated.filter(x=>x.outcome.withinExpectedRange).length/evaluated.length:null,lastEvaluatedAt:evaluated.at(-1)?.evaluatedAt||null,source:"later_completed_candle_outcome"};
  return {scenario,history:nextHistory,evaluation};
 }
+async function fetchMarketData(symbol,tf){
+ const errors=[],now=Date.now();
+ const binanceHosts=["https://api.binance.com","https://data-api.binance.vision"];
+ for(const host of binanceHosts){
+  try{
+   const url=new URL(host+"/api/v3/klines");url.searchParams.set("symbol",symbol);url.searchParams.set("interval",tf);url.searchParams.set("limit","180");
+   const response=await fetch(url);if(!response.ok)throw new Error("HTTP "+response.status);
+   const raw=await response.json();if(!Array.isArray(raw))throw new Error("Unexpected candle response");
+   const rows=raw.filter(k=>Number(k[6])<now).map(k=>({openTime:Number(k[0]),closeTime:new Date(Number(k[6])).toISOString(),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[7])||0,takerBuyQuote:Number(k[10])||0}));
+   if(rows.length>=3)return {rows,source:host.includes("vision")?"binance_data_api":"binance_api",livePrice:await fetchLivePrice(symbol)};
+   throw new Error("Only "+rows.length+" completed candles");
+  }catch(error){errors.push(host+": "+error.message);}
+ }
+ try{
+  const intervals={"1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","8h":"240","12h":"720","1d":"D","3d":"D","1w":"W","1M":"M"};
+  const interval=intervals[tf];if(!interval)throw new Error("Unsupported Bybit timeframe "+tf);
+  const url=new URL("https://api.bybit.com/v5/market/kline");url.searchParams.set("category","spot");url.searchParams.set("symbol",symbol);url.searchParams.set("interval",interval);url.searchParams.set("limit","1000");
+  const response=await fetch(url);if(!response.ok)throw new Error("HTTP "+response.status);
+  const data=await response.json();if(data.retCode!==0||!Array.isArray(data.result?.list))throw new Error(data.retMsg||"No candle data");
+  let bars=data.result.list.map(k=>({openTime:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[6])||0,takerBuyQuote:0}));
+  bars.sort((a,b)=>a.openTime-b.openTime);
+  if(tf==="8h"||tf==="3d"){
+   const duration=TF_MS[tf],groups=new Map();
+   for(const bar of bars){const bucket=Math.floor(bar.openTime/duration)*duration;const prior=groups.get(bucket);if(!prior)groups.set(bucket,{...bar,openTime:bucket});else{prior.high=Math.max(prior.high,bar.high);prior.low=Math.min(prior.low,bar.low);prior.close=bar.close;prior.quoteVolume+=bar.quoteVolume;}}
+   bars=[...groups.values()].sort((a,b)=>a.openTime-b.openTime);
+  }
+  const rows=bars.map(bar=>{const end=tf==="1M"?Date.UTC(new Date(bar.openTime).getUTCFullYear(),new Date(bar.openTime).getUTCMonth()+1,1)-1:bar.openTime+TF_MS[tf]-1;return {...bar,closeTime:new Date(end).toISOString()};}).filter(bar=>Date.parse(bar.closeTime)<now);
+  if(rows.length<3)throw new Error("Only "+rows.length+" completed candles");
+  return {rows,source:"bybit_spot_fallback",livePrice:await fetchLivePrice(symbol)};
+ }catch(error){errors.push("Bybit: "+error.message);}
+ throw new Error("All market candle feeds failed. "+errors.join(" | ").slice(0,220));
+}
+async function fetchLivePrice(symbol){
+ const urls=["https://api.binance.com/api/v3/ticker/price?symbol="+encodeURIComponent(symbol),"https://data-api.binance.vision/api/v3/ticker/price?symbol="+encodeURIComponent(symbol)];
+ for(const url of urls){try{const response=await fetch(url);if(response.ok){const data=await response.json();if(Number(data.price)>0)return Number(data.price);}}catch{}}
+ try{const response=await fetch("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(symbol));if(response.ok){const data=await response.json(),price=Number(data.result?.list?.[0]?.lastPrice);if(data.retCode===0&&price>0)return price;}}catch{}
+ return 0;
+}
 module.exports=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"POST required"});
  if(!SUPABASE_URL||!SUPABASE_KEY)return send(res,503,{error:"Server database credentials are not configured."});
  const body=req.body||{},symbol=String(body.symbol||"BTCUSDT").toUpperCase(),tf=String(body.timeframe||"15m");
  if(!/^[A-Z0-9]{5,20}$/.test(symbol)||!TIMEFRAMES.has(tf))return send(res,400,{error:"Invalid symbol or timeframe."});
  try{
-  const kurl=new URL("https://api.binance.com/api/v3/klines");kurl.searchParams.set("symbol",symbol);kurl.searchParams.set("interval",tf);kurl.searchParams.set("limit","180");
-  const kr=await fetch(kurl);if(!kr.ok)throw new Error("Market candles HTTP "+kr.status);const raw=await kr.json();
-  const now=Date.now(),rows=raw.filter(k=>Number(k[6])<now).map(k=>({openTime:Number(k[0]),closeTime:new Date(Number(k[6])).toISOString(),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[7]),takerBuyQuote:Number(k[10])}));
-  if(rows.length<3)return send(res,422,{error:"Not enough completed candles: at least 3 valid closed candles are required even for a neutral fallback scenario."});
-  let live=rows.at(-1).close;try{const tr=await fetch("https://api.binance.com/api/v3/ticker/price?symbol="+encodeURIComponent(symbol));if(tr.ok){const p=await tr.json();if(Number(p.price)>0)live=Number(p.price);}}catch{}
+  const market=await fetchMarketData(symbol,tf),rows=market.rows;
+  if(rows.length<3)return send(res,422,{error:"Not enough completed candles: at least 3 valid closed candles are required even for a neutral fallback scenario.",detail:"The market feed returned only "+rows.length+" completed candles for "+tf+"."});
+  const live=market.livePrice||rows.at(-1).close;
   const existing=await db("john_timeframe_states?select=state,replay_status,replay_source,candles_processed&symbol=eq."+encodeURIComponent(symbol)+"&timeframe=eq."+encodeURIComponent(tf)+"&model_version=eq."+MODEL_VERSION+"&limit=1");
   const row=existing[0]||{},saved=row.state||{},bg=saved.backgroundJohn||{};
   const built=buildScenario(rows,symbol,tf,live,bg);if(!built)return send(res,422,{error:"Could not calculate a scenario from the available candle history."});
+  built.scenario.marketDataSource=market.source;built.scenario.source="completed_market_candles_plus_live_price_snapshot";
   const nextBg={...bg,forwardScenario:built.scenario,forwardScenarioHistory:built.history,forwardScenarioEvaluation:built.evaluation,forwardScenarioGeneratedAt:built.scenario.createdAt,forwardScenarioCadenceMinutes:10};
   const nextState={...saved,backgroundJohn:nextBg};
   const savedRows=await db("john_timeframe_states?on_conflict=symbol,timeframe,model_version",{method:"POST",body:JSON.stringify({symbol,timeframe:tf,model_version:MODEL_VERSION,state:nextState,replay_status:row.replay_status||"not_started",replay_source:row.replay_source||"live_only",candles_processed:row.candles_processed||0,last_market_event_at:rows.at(-1).closeTime,last_saved_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
