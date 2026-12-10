@@ -181,10 +181,11 @@ main#dashboardPage{margin-left:238px}
    <div class="metrics">
     <div class="metric"><span>Model assessment</span><b id="forwardPressure">Waiting for completed candles</b><small id="forwardAsOf">No current scenario loaded.</small></div>
     <div class="metric"><span>Three-candle estimated range</span><b id="forwardRange">—</b><small id="forwardHorizon">Range is conditional, not a promise.</small></div>
+    <div class="metric"><span>Entry</span><b id="forwardEntry">—</b><small>Current price when this simulation was calculated.</small></div>
     <div class="metric"><span>Center estimate</span><b id="forwardCenter">—</b><small id="forwardValidUntil">—</small></div>
     <div class="metric"><span>Recent context</span><b id="forwardContext">—</b><small id="forwardFlow">Buyer/seller activity is estimated from completed candle data.</small></div>
-    <div class="metric"><span>Upper scenario boundary</span><b id="forwardTakeProfit">—</b><small id="forwardTakeProfitNote">Directional projection only.</small></div>
-    <div class="metric"><span>Lower scenario boundary</span><b id="forwardStopLoss">—</b><small id="forwardStopLossNote">Educational reference, not an order instruction.</small></div>
+    <div class="metric"><span>Take profit</span><b id="forwardTakeProfit">—</b><small id="forwardTakeProfitNote">Directional projection only.</small></div>
+    <div class="metric"><span>Stop loss</span><b id="forwardStopLoss">—</b><small id="forwardStopLossNote">Educational reference, not an order instruction.</small></div>
     <div class="metric"><span>Invalidation · scenario no longer holds</span><b id="forwardInvalidation">—</b><small id="forwardInvalidationNote">Completed-candle condition.</small></div>
    </div>
    <p class="muted" id="forwardDisclaimer" style="margin-top:10px">No scenario is available yet. Waiting for the background model to process enough completed candles.</p>
@@ -662,7 +663,7 @@ async function refreshForwardScenario(){
   if(request!==forwardScenarioRequest)return;
   const row=payload.state||{},saved=row.state||{},bg=saved.backgroundJohn||{},scenario=bg.forwardScenario;
   if(!scenario){
-   put("forwardPressure","Waiting for enough completed candles");put("forwardRange","—");put("forwardCenter","—");
+   put("forwardPressure","Waiting for enough completed candles");put("forwardRange","—");put("forwardEntry","—");put("forwardCenter","—");
    put("forwardContext","—");put("forwardHorizon","No three-candle scenario has been saved yet.");
    put("forwardValidUntil","—");put("forwardFlow","This timeframe is processed independently.");
    put("forwardTakeProfit","—");put("forwardStopLoss","—");put("forwardInvalidation","Not established");
@@ -676,6 +677,7 @@ async function refreshForwardScenario(){
   put("forwardPressure",pressure);
   put("forwardAsOf","Generated "+new Date(scenario.createdAt).toLocaleString()+" · "+(scenario.symbol||symbol)+" · "+(scenario.timeframe||tf));
   put("forwardRange",money(range.low)+" – "+money(range.high));
+  put("forwardEntry",money(scenario.asOfPrice));
   put("forwardHorizon","Next "+(scenario.horizonBars||3)+" completed candles · range estimate");
   put("forwardCenter",money(scenario.centerEstimate));
   put("forwardValidUntil","Scenario horizon ends around "+new Date(scenario.validUntil).toLocaleString());
