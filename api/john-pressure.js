@@ -45,7 +45,7 @@ function findOrderBlockBattle(rows,price,pressureScore,tf){
  const reading=block.type==="buying"?(pressureSide==="buyers"?"buyers_defending":pressureSide==="sellers"?"sellers_overpowering":"battle_unresolved"):(pressureSide==="sellers"?"sellers_defending":pressureSide==="buyers"?"buyers_overpowering":"battle_unresolved");
  return {timeframe:tf,active:true,inside,blockType:block.type,zone:block.zone,pressureSide,reading,pressureScore,ageCandles:block.age,price};
 }
-function analyse(rows,tf){
+function analyse(rows,tf,currentPrice){
  const recent=rows.slice(-24),last=recent.at(-1),short=scoreWindow(rows,4),long=scoreWindow(rows,12);
  const highs=recent.map(x=>x.high),lows=recent.map(x=>x.low),recentRows=rows.slice(-4);
  const recentHigh=Math.max(...recentRows.map(x=>x.high)),recentLow=Math.min(...recentRows.map(x=>x.low));
@@ -53,7 +53,8 @@ function analyse(rows,tf){
  const range=Math.max(last.close*.0005,(historicalHigh-historicalLow)*.015);
  const recentRange=Math.max(last.close*.00035,(recentHigh-recentLow)*.04);
  const buyerShare=short.buyerShare??long.buyerShare;
- const orderBlockBattle=findOrderBlockBattle(rows,last.close,short.score,tf);
+ const scanPrice=Number.isFinite(Number(currentPrice))&&Number(currentPrice)>0?Number(currentPrice):last.close;
+ const orderBlockBattle=findOrderBlockBattle(rows,scanPrice,short.score,tf);
  return {timeframe:tf,score:long.score,recentScore:short.score,side:long.score>.12?"buyers":long.score<-.12?"sellers":"balanced",recentSide:short.score>.10?"buyers":short.score<-.10?"sellers":"balanced",price:last.close,closeTime:last.closeTime,volumeMultiple:short.medianVolume>0?short.lastVolume/short.medianVolume:null,buyerShare,source:rows.source||null,
  demandZone:{low:Math.max(0,historicalLow-range),high:historicalLow+range,center:historicalLow},
  supplyZone:{low:Math.max(0,historicalHigh-range),high:historicalHigh+range,center:historicalHigh},
@@ -65,7 +66,7 @@ function nearestLevel(valid,key,price,side){
  candidates.sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price));
  return candidates[0]||null;
 }
-function combine(results,symbol){
+function combine(results,symbol,currentPrice){
  const valid=results.filter(Boolean),buyers=valid.filter(x=>x.score>.12),sellers=valid.filter(x=>x.score<-.12),recentBuyers=valid.filter(x=>x.recentScore>.10),recentSellers=valid.filter(x=>x.recentScore<-.10);
  const sum=valid.reduce((s,x)=>s+x.score,0),overall=valid.length?sum/valid.length:0;
  const recentOverall=valid.length?valid.reduce((s,x)=>s+x.recentScore,0)/valid.length:0;
@@ -78,7 +79,7 @@ function combine(results,symbol){
  const weights=zoneRows.map(x=>({x,w:Math.abs(isFresh?x.recentScore:x.score)*(1+Math.log2(1+(MS[x.timeframe]||60000)/60000)/5)}));
  const total=weights.reduce((s,o)=>s+o.w,0),center=total?weights.reduce((s,o)=>s+o.x[key].center*o.w,0)/total:null;
  const width=total?weights.reduce((s,o)=>s+(o.x[key].high-o.x[key].low)*o.w,0)/total:0;
- const price=valid.at(0)?.price||null,zone=center===null?null:{low:Math.max(0,center-width/2),high:center+width/2,center};
+ const price=Number.isFinite(Number(currentPrice))&&Number(currentPrice)>0?Number(currentPrice):(valid.at(0)?.price||null),zone=center===null?null:{low:Math.max(0,center-width/2),high:center+width/2,center};
  const support=nearestLevel(valid,"recentSupportLevel",price,"below")||nearestLevel(valid,"supportLevel",price,"below");
  const resistance=nearestLevel(valid,"recentResistanceLevel",price,"above")||nearestLevel(valid,"resistanceLevel",price,"above");
  const nextDirection=recentOverall>.08?"up":recentOverall<-.08?"down":"unclear";
@@ -112,11 +113,11 @@ function combine(results,symbol){
 }
 module.exports=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"POST required"});
- const body=req.body||{},symbol=String(body.symbol||"BTCUSDT").toUpperCase();
+ const body=req.body||{},symbol=String(body.symbol||"BTCUSDT").toUpperCase(),currentPrice=Number(body.currentPrice);
  if(!/^[A-Z0-9]{5,20}$/.test(symbol))return send(res,400,{error:"Invalid symbol."});
  try{
-  const results=await Promise.all(TIMEFRAMES.map(async tf=>{try{const feed=await getRows(symbol,tf);const result=analyse(feed.rows,tf);result.source=feed.source;return result;}catch(error){return {timeframe:tf,error:String(error.message||error)};}}));
-  const valid=results.filter(x=>!x.error),combined=combine(valid,symbol);
+  const results=await Promise.all(TIMEFRAMES.map(async tf=>{try{const feed=await getRows(symbol,tf);const result=analyse(feed.rows,tf,currentPrice);result.source=feed.source;return result;}catch(error){return {timeframe:tf,error:String(error.message||error)};}}));
+  const valid=results.filter(x=>!x.error),combined=combine(valid,symbol,currentPrice);
   return send(res,200,{...combined,failedTimeframes:results.filter(x=>x.error).map(x=>({timeframe:x.timeframe,error:x.error})),timeframesChecked:valid.length,timeframesRequested:TIMEFRAMES.length});
  }catch(error){return send(res,502,{error:"Could not scan all timeframe pressure.",detail:String(error.message||error).slice(0,220)});}
 };
