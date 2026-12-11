@@ -697,7 +697,8 @@ async function refreshForwardScenario(){
    if(status)status.textContent="No current forward scenario is saved for "+symbol+" "+tf+" yet.";
    return;
   }
-  recordPressureAlert(scenario.pressureAlert);\n  const range=scenario.expectedRange||{},evidence=scenario.evidence||{},evaluation=bg.forwardScenarioEvaluation||{};
+  recordPressureAlert(scenario.pressureAlert);
+  const range=scenario.expectedRange||{},evidence=scenario.evidence||{},evaluation=bg.forwardScenarioEvaluation||{};
   const money=v=>Number(v)>0?fmt(Number(v)):"—";
   const pressure=scenario.pressure==="upward_pressure"?"Upward pressure":scenario.pressure==="downward_pressure"?"Downward pressure":"Mixed / range conditions";
   put("forwardPressure",pressure);
