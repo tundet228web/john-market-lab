@@ -21,47 +21,63 @@ async function getRows(symbol,tf){
  if(rows.length<12)throw Error("Not enough completed candles for "+tf);
  return {rows,source:"Bybit spot fallback"};
 }
-function analyse(rows,tf){
- const recent=rows.slice(-24),last=recent.at(-1),sample=recent.slice(-12);
- const ranges=[];for(let i=1;i<recent.length;i++){const c=recent[i],p=recent[i-1];ranges.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}
- const atr=ranges.length?ranges.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,ranges.length):0;
+function scoreWindow(rows, count){
+ const sample=rows.slice(-count),vols=sample.map(x=>x.quoteVolume).filter(x=>x>0).sort((a,b)=>a-b),median=vols.length?vols[Math.floor(vols.length/2)]:0;
  let weighted=0,total=0,buyQuote=0,allQuote=0;
- const vols=sample.map(x=>x.quoteVolume).filter(x=>x>0).sort((a,b)=>a-b),median=vols.length?vols[Math.floor(vols.length/2)]:0;
  for(const c of sample){const span=Math.max(1e-12,c.high-c.low),body=clamp((c.close-c.open)/span,-1,1),closePosition=clamp(((c.close-c.low)/span-.5)*2,-1,1),raw=body*.58+closePosition*.42,vol=Math.max(0,c.quoteVolume),relative=median>0?clamp(Math.sqrt(vol/median),.5,2):1,w=Math.max(1,relative);weighted+=raw*w;total+=w;if(Number.isFinite(c.takerBuyQuote)&&c.takerBuyQuote!==null&&vol>0){buyQuote+=c.takerBuyQuote;allQuote+=vol;}}
- const candleScore=total?weighted/total:0,from=sample[0].open,lastClose=last.close,denom=atr*Math.sqrt(Math.max(1,sample.length-1)),momentum=denom>0?clamp((lastClose-from)/denom,-1,1):0;
- const score=clamp(candleScore*.68+momentum*.32,-1,1),high=Math.max(...recent.map(x=>x.high)),low=Math.min(...recent.map(x=>x.low)),width=Math.max(atr*.22,lastClose*.0005);
- const buyerShare=allQuote>0?buyQuote/allQuote:null;
- return {timeframe:tf,score,side:score>.12?"buyers":score<-.12?"sellers":"balanced",price:lastClose,closeTime:last.closeTime,volumeMultiple:median>0?last.quoteVolume/median:null,buyerShare,source:rows.source||null,demandZone:{low:Math.max(0,low-width),high:low+width,center:low},supplyZone:{low:Math.max(0,high-width),high:high+width,center:high}};
+ const first=sample[0],last=sample.at(-1),ranges=[];
+ for(let i=1;i<sample.length;i++){const c=sample[i],p=sample[i-1];ranges.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}
+ const atr=ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:Math.max(0,last.close*.001);
+ const momentum=atr>0?clamp((last.close-first.open)/(atr*Math.sqrt(Math.max(1,sample.length-1))),-1,1):0;
+ return {score:clamp((total?weighted/total:0)*.68+momentum*.32,-1,1),buyerShare:allQuote>0?buyQuote/allQuote:null,medianVolume:median,lastVolume:last.quoteVolume};
+}
+function analyse(rows,tf){
+ const recent=rows.slice(-24),last=recent.at(-1),short=scoreWindow(rows,4),long=scoreWindow(rows,12);
+ const highs=recent.map(x=>x.high),lows=recent.map(x=>x.low),recentRows=rows.slice(-4);
+ const recentHigh=Math.max(...recentRows.map(x=>x.high)),recentLow=Math.min(...recentRows.map(x=>x.low));
+ const historicalHigh=Math.max(...highs),historicalLow=Math.min(...lows);
+ const range=Math.max(last.close*.0005,(historicalHigh-historicalLow)*.015);
+ const recentRange=Math.max(last.close*.00035,(recentHigh-recentLow)*.04);
+ const buyerShare=short.buyerShare??long.buyerShare;
+ return {timeframe:tf,score:long.score,recentScore:short.score,side:long.score>.12?"buyers":long.score<-.12?"sellers":"balanced",recentSide:short.score>.10?"buyers":short.score<-.10?"sellers":"balanced",price:last.close,closeTime:last.closeTime,volumeMultiple:short.medianVolume>0?short.lastVolume/short.medianVolume:null,buyerShare,source:rows.source||null,
+ demandZone:{low:Math.max(0,historicalLow-range),high:historicalLow+range,center:historicalLow},
+ supplyZone:{low:Math.max(0,historicalHigh-range),high:historicalHigh+range,center:historicalHigh},
+ recentDemandZone:{low:Math.max(0,recentLow-recentRange),high:recentLow+recentRange,center:recentLow},
+ recentSupplyZone:{low:Math.max(0,recentHigh-recentRange),high:recentHigh+recentRange,center:recentHigh}};
 }
 function combine(results,symbol){
- const valid=results.filter(Boolean),buyers=valid.filter(x=>x.score>.12),sellers=valid.filter(x=>x.score<-.12),sum=valid.reduce((s,x)=>s+x.score,0),overall=valid.length?sum/valid.length:0;
- const side=overall>.16&&buyers.length>=4?"buyers":overall<-.16&&sellers.length>=4?"sellers":"balanced";
- const zoneRows=side==="buyers"?buyers:side==="sellers"?sellers:[];
- const key=side==="buyers"?"demandZone":"supplyZone";
- const weights=zoneRows.map(x=>({x,w:Math.abs(x.score)*(1+Math.log2(1+(MS[x.timeframe]||60000)/60000)/5)}));
+ const valid=results.filter(Boolean),buyers=valid.filter(x=>x.score>.12),sellers=valid.filter(x=>x.score<-.12),recentBuyers=valid.filter(x=>x.recentScore>.10),recentSellers=valid.filter(x=>x.recentScore<-.10);
+ const sum=valid.reduce((s,x)=>s+x.score,0),overall=valid.length?sum/valid.length:0;
+ const recentOverall=valid.length?valid.reduce((s,x)=>s+x.recentScore,0)/valid.length:0;
+ const longSide=overall>.16&&buyers.length>=4?"buyers":overall<-.16&&sellers.length>=4?"sellers":"balanced";
+ const freshSide=recentOverall>.14&&recentBuyers.length>=4?"buyers":recentOverall<-.14&&recentSellers.length>=4?"sellers":"balanced";
+ const side=freshSide!=="balanced"?freshSide:longSide;
+ const isFresh=freshSide!=="balanced";
+ const zoneRows=side==="buyers"?(isFresh?recentBuyers:buyers):(side==="sellers"?(isFresh?recentSellers:sellers):[]);
+ const key=side==="buyers"?(isFresh?"recentDemandZone":"demandZone"):(isFresh?"recentSupplyZone":"supplyZone");
+ const weights=zoneRows.map(x=>({x,w:Math.abs(isFresh?x.recentScore:x.score)*(1+Math.log2(1+(MS[x.timeframe]||60000)/60000)/5)}));
  const total=weights.reduce((s,o)=>s+o.w,0),center=total?weights.reduce((s,o)=>s+o.x[key].center*o.w,0)/total:null;
  const width=total?weights.reduce((s,o)=>s+(o.x[key].high-o.x[key].low)*o.w,0)/total:0;
- const price=valid.at(0)?.price||null;
- const zone=center===null?null:{low:Math.max(0,center-width/2),high:center+width/2,center};
- const sorted=valid.slice().sort((a,b)=>Math.abs(b.score)-Math.abs(a.score));
- const agreeing=side==="buyers"?buyers:side==="sellers"?sellers:[];
- const strength=Math.round(Math.abs(overall)*100);
- const closes=valid.map(x=>x.timeframe+":"+x.closeTime).join("|");
+ const price=valid.at(0)?.price||null,zone=center===null?null:{low:Math.max(0,center-width/2),high:center+width/2,center};
+ const sorted=valid.slice().sort((a,b)=>Math.abs(b.recentScore)-Math.abs(a.recentScore));
+ const agreeing=side==="buyers"?(isFresh?recentBuyers:buyers):(side==="sellers"?(isFresh?recentSellers:sellers):[]);
+ const strength=Math.round(Math.abs(isFresh?recentOverall:overall)*100);
  const alert=side!=="balanced"?{
-  id:symbol+"|"+side+"|"+Math.floor(Date.now()/300000),
-  symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",
-  side,price,zone,zoneType:side==="buyers"?"Buying accumulation region":"Selling accumulation region",
-  strength,overallScore:overall,
-  agreeingTimeframes:agreeing.map(x=>x.timeframe),
-  buyerTimeframes:buyers.map(x=>x.timeframe),sellerTimeframes:sellers.map(x=>x.timeframe),
-  timeframeCount:valid.length,buyerCount:buyers.length,sellerCount:sellers.length,
+  id:symbol+"|"+side+"|"+(isFresh?"fresh":"established")+"|"+Math.floor(Date.now()/120000),
+  symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",side,price,zone,
+  pressureAge:isFresh?"Fresh pressure move":"Established pressure zone",
+  zoneType:side==="buyers"?(isFresh?"Recent buying-pressure area":"Established buying accumulation region"):(isFresh?"Recent selling-pressure area":"Established selling accumulation region"),
+  strength,overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
+  agreeingTimeframes:agreeing.map(x=>x.timeframe),buyerTimeframes:buyers.map(x=>x.timeframe),sellerTimeframes:sellers.map(x=>x.timeframe),
+  recentBuyerTimeframes:recentBuyers.map(x=>x.timeframe),recentSellerTimeframes:recentSellers.map(x=>x.timeframe),
+  timeframeCount:valid.length,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,
   supportZone:side==="buyers"?zone:null,resistanceZone:side==="sellers"?zone:null,
-  strongestTimeframes:sorted.slice(0,5).map(x=>({timeframe:x.timeframe,side:x.side,score:x.score})),
-  buyerShare:zoneRows.length?zoneRows.filter(x=>x.buyerShare!==null).reduce((s,x)=>s+x.buyerShare,0)/Math.max(1,zoneRows.filter(x=>x.buyerShare!==null).length):null,
+  strongestTimeframes:sorted.slice(0,5).map(x=>({timeframe:x.timeframe,side:x.recentSide,score:x.recentScore})),
+  buyerShare:zoneRows.filter(x=>x.buyerShare!==null).length?zoneRows.filter(x=>x.buyerShare!==null).reduce((s,x)=>s+x.buyerShare,0)/zoneRows.filter(x=>x.buyerShare!==null).length:null,
   arrivedAt:new Date().toISOString(),
-  note:"Calculated pressure estimate from completed-candle body, close position, relative volume and momentum across all 15 timeframes. It is not confirmed exchange-wide order flow."
+  note:"Estimated from recent and completed candle bodies, close position, relative volume and momentum across multiple timeframes. It is not confirmed exchange-wide order flow."
  }:null;
- return {symbol,checkedAt:new Date().toISOString(),timeframes:valid,dominance:{side,strength,buyerCount:buyers.length,sellerCount:sellers.length,balancedCount:valid.length-buyers.length-sellers.length,score:overall},buyingZone:side==="buyers"?zone:null,sellingZone:side==="sellers"?zone:null,alert,source:"multi-timeframe completed-candle estimate"};
+ return {symbol,checkedAt:new Date().toISOString(),timeframes:valid,dominance:{side,strength,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,balancedCount:valid.length-buyers.length-sellers.length,score:overall,recentScore:recentOverall},buyingZone:side==="buyers"?zone:null,sellingZone:side==="sellers"?zone:null,alert,source:"recent and multi-timeframe completed-candle pressure estimate"};
 }
 module.exports=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"POST required"});
