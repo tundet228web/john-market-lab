@@ -7,14 +7,14 @@ async function getRows(symbol,tf){
  for(const host of hosts){
   try{
    const u=new URL(host+"/api/v3/klines");u.searchParams.set("symbol",symbol);u.searchParams.set("interval",tf);u.searchParams.set("limit","90");
-   const r=await fetch(u);if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.json();
+   const r=await fetch(u,{signal:AbortSignal.timeout(2200)});if(!r.ok)throw Error("HTTP "+r.status);const raw=await r.json();
    const rows=raw.filter(k=>Number(k[6])<now).map(k=>({openTime:Number(k[0]),closeTime:Number(k[6]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[7])||0,quoteVolume:Number(k[7])||0,takerBuyQuote:Number(k[10])||null}));
    if(rows.length>=12)return {rows,source:host.includes("vision")?"Binance data mirror":"Binance"};
   }catch(_){}
  }
  const map={"1m":"1","3m":"3","5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","6h":"360","8h":"240","12h":"720","1d":"D","3d":"D","1w":"W","1M":"M"};
  const u=new URL("https://api.bybit.com/v5/market/kline");u.searchParams.set("category","spot");u.searchParams.set("symbol",symbol);u.searchParams.set("interval",map[tf]);u.searchParams.set("limit","1000");
- const r=await fetch(u);if(!r.ok)throw Error("Bybit HTTP "+r.status);const data=await r.json();if(data.retCode!==0||!Array.isArray(data.result?.list))throw Error(data.retMsg||"No Bybit candles");
+ const r=await fetch(u,{signal:AbortSignal.timeout(3200)});if(!r.ok)throw Error("Bybit HTTP "+r.status);const data=await r.json();if(data.retCode!==0||!Array.isArray(data.result?.list))throw Error(data.retMsg||"No Bybit candles");
  let bars=data.result.list.map(k=>({openTime:Number(k[0]),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),quoteVolume:Number(k[6])||0,takerBuyQuote:null})).sort((a,b)=>a.openTime-b.openTime);
  if(tf==="8h"||tf==="3d"){const grouped=new Map();for(const b of bars){const bucket=Math.floor(b.openTime/MS[tf])*MS[tf],p=grouped.get(bucket);if(!p)grouped.set(bucket,{...b,openTime:bucket});else{p.high=Math.max(p.high,b.high);p.low=Math.min(p.low,b.low);p.close=b.close;p.quoteVolume+=b.quoteVolume;}}bars=[...grouped.values()].sort((a,b)=>a.openTime-b.openTime);}
  const rows=bars.map(b=>({...b,closeTime:(tf==="1M"?Date.UTC(new Date(b.openTime).getUTCFullYear(),new Date(b.openTime).getUTCMonth()+1,1)-1:b.openTime+MS[tf]-1)})).filter(b=>b.closeTime<now);
