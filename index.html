@@ -889,7 +889,7 @@ function renderPredictionPageHistory(){
   const card=document.createElement("article");card.className="prediction-card";
   const title=document.createElement("h3");title.textContent=(item.direction===1?"BULLISH CONDITIONS":item.direction===-1?"BEARISH CONDITIONS":"MIXED CONDITIONS")+" · "+(item.symbol||"Market");card.appendChild(title);
   const meta=document.createElement("div");meta.className="prediction-meta";
-  [new Date(item.time).toLocaleString(),item.interval||"Timeframe unknown",item.zone||"No zone",item.price?"Zone estimate: "+fmt(item.price):"No price estimate","John’s bag: "+(item.bag||"—")].forEach(v=>{const tag=document.createElement("span");tag.textContent=v;meta.appendChild(tag);});
+  ["Prediction made: "+new Date(item.time).toLocaleString("en-NG",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"}),item.interval||"Timeframe unknown",item.zone||"No zone",item.price?"Zone estimate: "+fmt(item.price):"No price estimate","John’s bag: "+(item.bag||"—")].forEach(v=>{const tag=document.createElement("span");tag.textContent=v;meta.appendChild(tag);});
   card.appendChild(meta);
   const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
   const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
@@ -919,7 +919,7 @@ function renderPrediction(p){
  if(p){
   $("predbias").textContent=p.direction===1?"Bullish conditions":p.direction===-1?"Bearish conditions":"Mixed / no clear direction";
   $("predzone").textContent=p.zone;$("predprice").textContent=p.price?fmt(p.price):"No target estimate";$("predbag").textContent=p.bag||"Not available";
-  $("predreason").textContent="Recorded "+new Date(p.time).toLocaleString()+" · "+p.symbol+" · "+p.interval+". Evidence: "+p.why+". "+p.thesis+" Educational observation only; not entry, stop-loss or take-profit instructions.";
+  $("predreason").textContent="Prediction made: "+new Date(p.time).toLocaleString("en-NG",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" · "+p.symbol+" · "+p.interval+". Evidence: "+p.why+". "+p.thesis+" Educational observation only; not entry, stop-loss or take-profit instructions.";
   $("showprediction").disabled=!p.price;
  }else{
   $("predbias").textContent="Waiting for data";$("predzone").textContent="—";$("predprice").textContent="—";$("predbag").textContent="—";$("predreason").textContent="No prediction has been recorded yet.";$("showprediction").disabled=true;
@@ -933,7 +933,7 @@ function renderPrediction(p){
   const card=document.createElement("article");card.className="prediction-card";
   const title=document.createElement("h3");title.textContent=(item.direction===1?"BULLISH CONDITIONS":item.direction===-1?"BEARISH CONDITIONS":"MIXED CONDITIONS")+" · "+(item.symbol||"Market");card.appendChild(title);
   const meta=document.createElement("div");meta.className="prediction-meta";
-  [new Date(item.time).toLocaleString(),item.interval||"Timeframe unknown",item.zone||"No zone",item.price?"Zone estimate: "+fmt(item.price):"No price estimate","John’s bag: "+(item.bag||"—")].forEach(v=>{const tag=document.createElement("span");tag.textContent=v;meta.appendChild(tag);});
+  ["Prediction made: "+new Date(item.time).toLocaleString("en-NG",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"}),item.interval||"Timeframe unknown",item.zone||"No zone",item.price?"Zone estimate: "+fmt(item.price):"No price estimate","John’s bag: "+(item.bag||"—")].forEach(v=>{const tag=document.createElement("span");tag.textContent=v;meta.appendChild(tag);});
   card.appendChild(meta);
   const evidence=document.createElement("p");evidence.textContent="Evidence: "+(item.why||"Not recorded.");card.appendChild(evidence);
   const thesis=document.createElement("p");thesis.textContent=item.thesis||"No additional explanation was saved.";card.appendChild(thesis);
