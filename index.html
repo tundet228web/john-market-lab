@@ -371,11 +371,12 @@ main#dashboardPage{margin-left:238px}
     <button id="analyzeChartScreenshotAdvanced" type="button" disabled>Advanced image analysis</button>
     <button id="clearChartScreenshot" type="button">Clear screenshot</button>
    </div>
-   <p class="muted" style="margin-top:10px">Website-only keeps the image on this device. Advanced sends it to the site's configured vision service for interpretation; the image is not saved by the analysis endpoint.</p>
+   <p class="muted" style="margin-top:10px">Website-only keeps the image on this device and uses selected-market candle data. Advanced sends the image to the configured vision service; the analysis endpoint does not save it. Entry is shown as a reference price, not a trade instruction.</p>
   </div>
   <div id="chartScreenshotResults" class="decision" style="display:none">
    <h2>Screenshot analysis</h2>
-   <div class="metrics">
+   <div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr))">
+    <div class="metric"><span>Entry reference (study only)</span><b id="chartEntry">—</b><small id="chartEntryDetail">—</small></div>
     <div class="metric"><span>Take profit (study estimate)</span><b id="chartTakeProfit">—</b><small id="chartTakeProfitDetail">—</small></div>
     <div class="metric"><span>Stop loss (study estimate)</span><b id="chartStopLoss">—</b><small id="chartStopLossDetail">—</small></div>
     <div class="metric"><span>Invalidation</span><b id="chartInvalidation">—</b><small id="chartInvalidationDetail">—</small></div>
@@ -383,7 +384,7 @@ main#dashboardPage{margin-left:238px}
    <p id="chartVisualInterpretation" class="muted" style="margin-top:14px;line-height:1.6"></p>
    <p class="muted" id="chartAnalysisMode" style="font-size:12px;line-height:1.6"></p>
   </div>
-  <div class="decision"><strong>Privacy and accuracy</strong><p class="muted" style="margin:8px 0 0">The selected image stays in this browser tab. No image upload request is made. A full AI interpretation would require a model running locally on the device or sending the image to a separate AI service; this version deliberately does neither.</p></div>
+  <div class="decision"><strong>Privacy and accuracy</strong><p class="muted" style="margin:8px 0 0">Website-only analysis does not upload or visually interpret the image. Advanced analysis sends the selected image to the configured server-side vision provider for processing; the endpoint does not store it. All displayed levels are educational estimates, not trade instructions or guarantees.</p></div>
  </section>
 </div>
 
@@ -2205,6 +2206,7 @@ $("chartScreenshotFile").addEventListener("change",()=>{
 });
 $("clearChartScreenshot").onclick=clearChartScreenshot;
 function showScreenshotLevels(levels,mode){
+ $("chartEntry").textContent=levels.entry||"Not established";$("chartEntryDetail").textContent=levels.entryDetail||"No readable entry reference.";
  $("chartTakeProfit").textContent=levels.takeProfit||"Not established";$("chartTakeProfitDetail").textContent=levels.takeProfitDetail||"";
  $("chartStopLoss").textContent=levels.stopLoss||"Not established";$("chartStopLossDetail").textContent=levels.stopLossDetail||"";
  $("chartInvalidation").textContent=levels.invalidation||"Not established";$("chartInvalidationDetail").textContent=levels.invalidationDetail||"";
@@ -2215,11 +2217,11 @@ $("analyzeChartScreenshot").onclick=()=>{
  const preview=$("chartScreenshotPreview");if(!preview||!preview.complete||!preview.naturalWidth){$("chartScreenshotStatus").textContent="Choose a screenshot first.";return;}
  try{
   const a=lmAnalyze(closedCandles()),p=a.last.c,fp=n=>fmt(n),sym=$("symbol").value,tf=$("interval").value;
-  let levels={takeProfit:"No clear scenario",takeProfitDetail:"Bullish evidence "+a.bull+"/5 · bearish evidence "+a.bear+"/5",stopLoss:"Not established",stopLossDetail:"Wait for clearer structure.",invalidation:"No confirmed invalidation level",invalidationDetail:"The candle evidence is mixed."};
+  let levels={entry:fp(p),entryDetail:"Latest completed candle close for "+sym+" · "+tf+"; reference only.",takeProfit:"No clear scenario",takeProfitDetail:"Bullish evidence "+a.bull+"/5 · bearish evidence "+a.bear+"/5",stopLoss:"Not established",stopLossDetail:"Wait for clearer structure.",invalidation:"No confirmed invalidation level",invalidationDetail:"The candle evidence is mixed."};
   if(a.bull>=3&&a.bull>a.bear){
-   levels={takeProfit:fp(a.resistance),takeProfitDetail:"Nearby swing-high reference for a hypothetical bullish scenario.",stopLoss:fp(a.support-a.atr*.5),stopLossDetail:"Below recent swing support with a half-ATR buffer.",invalidation:"Completed candle close below "+fp(a.support),invalidationDetail:"Would weaken the bullish structure."};
+   levels={entry:fp(p),entryDetail:"Latest completed candle close; not an instruction to enter.",takeProfit:fp(a.resistance),takeProfitDetail:"Nearby swing-high reference for a hypothetical bullish scenario.",stopLoss:fp(a.support-a.atr*.5),stopLossDetail:"Below recent swing support with a half-ATR buffer.",invalidation:"Completed candle close below "+fp(a.support),invalidationDetail:"Would weaken the bullish structure."};
   }else if(a.bear>=3&&a.bear>a.bull){
-   levels={takeProfit:fp(a.support),takeProfitDetail:"Nearby swing-low reference for a hypothetical bearish scenario.",stopLoss:fp(a.resistance+a.atr*.5),stopLossDetail:"Above recent swing resistance with a half-ATR buffer.",invalidation:"Completed candle close above "+fp(a.resistance),invalidationDetail:"Would weaken the bearish structure."};
+   levels={entry:fp(p),entryDetail:"Latest completed candle close; not an instruction to enter.",takeProfit:fp(a.support),takeProfitDetail:"Nearby swing-low reference for a hypothetical bearish scenario.",stopLoss:fp(a.resistance+a.atr*.5),stopLossDetail:"Above recent swing resistance with a half-ATR buffer.",invalidation:"Completed candle close above "+fp(a.resistance),invalidationDetail:"Would weaken the bearish structure."};
   }
   levels.summary="Website-only candle study for "+sym+" · "+tf+" using "+a.c.length+" completed candles. "+a.condition+". This mode does not visually interpret the uploaded screenshot; it analyses the selected market feed. Levels are hypothetical study references, not trade instructions.";
   showScreenshotLevels(levels,"Website-only · image remains on device; analysis uses the site's selected market candles, not image recognition.");
