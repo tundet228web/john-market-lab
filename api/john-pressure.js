@@ -48,7 +48,7 @@ function combine(results,symbol){
  const strength=Math.round(Math.abs(overall)*100);
  const closes=valid.map(x=>x.timeframe+":"+x.closeTime).join("|");
  const alert=side!=="balanced"?{
-  id:symbol+"|"+side+"|"+closes,
+  id:symbol+"|"+side+"|"+Math.floor(Date.now()/300000),
   symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",
   side,price,zone,zoneType:side==="buyers"?"Buying accumulation region":"Selling accumulation region",
   strength,overallScore:overall,
