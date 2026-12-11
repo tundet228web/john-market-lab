@@ -143,6 +143,45 @@ main#dashboardPage{margin-left:238px}
 .pressure-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pressure-cell{padding:11px;border:1px solid #2c4561;border-radius:11px;background:#0b1728;min-width:0}.pressure-cell span{display:block;color:#9aabc3;font-size:11px}.pressure-cell strong{display:block;margin-top:5px;font-size:15px;overflow-wrap:anywhere}
 .pressure-note{font-size:11px;line-height:1.55;color:#a9bbd2;margin:14px 0}.pressure-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}.pressure-actions button{flex:1}.pressure-alert-list{display:grid;gap:9px;margin-top:14px}.pressure-alert-card{padding:13px;border:1px solid #2a405e;border-radius:12px;background:#0b1728}.pressure-alert-card h3{font-size:14px;margin:0 0 5px}.pressure-alert-card p{font-size:12px;color:#a9bbd2;margin:5px 0;line-height:1.5}.pressure-alert-card small{color:#8da0bb}.pressure-clear{border-color:#8c3e50!important;background:#3b1c2a!important;color:#ffdce3!important}
 @media(max-width:520px){.pressure-dialog{padding:19px}.pressure-grid{grid-template-columns:1fr 1fr}.pressure-dialog h2{font-size:19px}}
+
+/* Refined light theme: semantic surfaces inherit from the theme tokens. */
+:root[data-theme="light"]{color-scheme:light;--bg:#f2f6fc;--panel:#ffffff;--line:#dce5f0;--muted:#64748b;--text:#17263b;--green:#07875f;--red:#d9435c;--blue:#2868c7;--gold:#a66b08}
+:root[data-theme="light"] body{background:radial-gradient(ellipse at 8% 0%,#e1edff 0,transparent 38%),linear-gradient(145deg,#f6f9ff,#eef3fa 65%,#f8fbff);color:var(--text)}
+:root[data-theme="light"] header{background:rgba(255,255,255,.88);border-color:#dce5f0;box-shadow:0 8px 28px #29476b12}
+:root[data-theme="light"] .app-sidebar{background:linear-gradient(180deg,#fff,#f0f5fc);border-color:#dce5f0;box-shadow:10px 0 32px #29476b12}
+:root[data-theme="light"] .sidebar-brand{border-color:#dce5f0}
+:root[data-theme="light"] .sidebar-caption,:root[data-theme="light"] .sidebar-note{color:#64748b}
+:root[data-theme="light"] .app-sidebar button{color:#40536d}
+:root[data-theme="light"] .app-sidebar button.active{background:#e4efff;border-color:#b8d1f2;color:#174c91}
+:root[data-theme="light"] .panel{background:linear-gradient(155deg,#fff,#f8fbff);border-color:#dce5f0;box-shadow:0 12px 34px #29476b12}
+:root[data-theme="light"] .metric,:root[data-theme="light"] .decision,:root[data-theme="light"] .prediction-field,:root[data-theme="light"] .data-source-card,:root[data-theme="light"] .pressure-cell,:root[data-theme="light"] .pressure-alert-card{background:#f7faff;border-color:#dce5f0;color:#17263b}
+:root[data-theme="light"] .metric span,:root[data-theme="light"] .prediction-card p,:root[data-theme="light"] .data-source-card span,:root[data-theme="light"] .data-source-card small,:root[data-theme="light"] .pressure-cell span{color:#64748b}
+:root[data-theme="light"] select,:root[data-theme="light"] button{background:#fff;border-color:#cbd8e8;color:#20334d}
+:root[data-theme="light"] button:hover{background:#edf4ff;border-color:#8db4e8}
+:root[data-theme="light"] .bar{background:#dce6f2}
+:root[data-theme="light"] .pill,:root[data-theme="light"] .prediction-meta span{background:#e7f0fc;border-color:#cbdcf1;color:#244d7c}
+:root[data-theme="light"] .log div{border-color:#e3eaf3}
+:root[data-theme="light"] #predictionpanel{background:linear-gradient(155deg,#fff,#f5f9ff)!important;border-color:#dce5f0!important}
+:root[data-theme="light"] #predictionpanel>.decision{background:linear-gradient(145deg,#f8fbff,#eef4fb)!important;border-color:#dce5f0!important}
+:root[data-theme="light"] #predictionpanel>.decision:nth-of-type(2) .metric,:root[data-theme="light"] #predictionPageHistory .prediction-card,:root[data-theme="light"] #predictionhistory .prediction-card{background:#fff!important;border-color:#dce5f0!important}
+:root[data-theme="light"] .prediction-card h3,:root[data-theme="light"] .prediction-field strong{color:#243a56}
+:root[data-theme="light"] .prediction-field span,:root[data-theme="light"] #predictionPageStatus{color:#5c6f88}
+:root[data-theme="light"] #forwardDisclaimer{background:#fff8e8;color:#795b20;border-left-color:#d6a33e}
+:root[data-theme="light"] .pressure-toast{background:linear-gradient(120deg,#fff,#edf4ff);border-color:#c7d8ed;color:#17263b;box-shadow:0 10px 35px #29476b25}
+:root[data-theme="light"] .pressure-toast small,:root[data-theme="light"] .pressure-alert-card p{color:#64748b}
+:root[data-theme="light"] .pressure-dialog{background:linear-gradient(150deg,#fff,#f1f6fd);border-color:#cbd8e8;color:#17263b;box-shadow:0 24px 80px #29476b30}
+:root[data-theme="light"] .pressure-overlay{background:#1e35522b}
+:root[data-theme="light"] .pressure-note{color:#64748b}
+:root[data-theme="light"] .pressure-kicker{color:#95640c}
+:root[data-theme="light"] .pressure-cell strong{color:#20334d}
+:root[data-theme="light"] .pressure-clear{background:#fff0f1!important;color:#a52d42!important;border-color:#efb7c0!important}
+:root[data-theme="light"] #chartPage{background:#f2f6fc;color:#17263b}
+:root[data-theme="light"] #chartPage .chartwrap,:root[data-theme="light"] .chartwrap{border-color:#dce5f0;background:#f8fbff}
+:root[data-theme="light"] .footer{color:#64748b}
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:112px;border-radius:999px!important;padding:9px 14px!important;font-weight:750;letter-spacing:.1px;background:linear-gradient(120deg,#1a3554,#13263f)!important;border:1px solid #49698f!important;color:#eaf3ff!important;box-shadow:0 5px 16px #0002}
+.theme-toggle:hover{transform:translateY(-1px);box-shadow:0 8px 20px #0003}
+:root[data-theme="light"] .theme-toggle{background:linear-gradient(120deg,#fff,#eaf2ff)!important;border-color:#b9cde6!important;color:#234d7b!important;box-shadow:0 5px 16px #29476b14}
+@media(prefers-reduced-motion:no-preference){body,header,.panel,.metric,.decision,.app-sidebar,button,select,.pressure-dialog{transition:background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .25s ease}}
 </style></head>
 <body>
 <aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="pressureAlertsTab" type="button"><span>⚡</span> Market Pressure Alerts <span id="pressureAlertCount" class="pressure-alert-count">0</span></button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -152,7 +191,7 @@ main#dashboardPage{margin-left:238px}
 </div>
 <div id="pressureAlertsPanel" class="pressure-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pressureHistoryTitle">
  <div class="pressure-dialog pressure-history-dialog"><button id="pressureHistoryClose" class="pressure-close" type="button" aria-label="Close">×</button><div class="pressure-kicker">SAVED MARKET EVENTS</div><h2 id="pressureHistoryTitle">Market Pressure Alerts</h2><p class="pressure-note">Alerts detected on this browser, saved for later review.</p><div id="pressureAlertsList" class="pressure-alert-list">No pressure alerts saved yet.</div><div class="pressure-actions"><button id="refreshPressureNow" type="button">↻ Refresh pressure now</button><button id="clearPressureAlerts" type="button" class="pressure-clear">Clear saved alerts</button><button id="pressureHistoryDone" type="button">Close</button></div><p id="pressureMonitorStatus" class="pressure-note">All-timeframe pressure scan runs about once per minute while this page is open.</p></div>
-</div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>A market study that updates using public exchange data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span></div></header>
+</div><header><div style="display:flex;align-items:center;gap:10px"><button id="sidebarToggle" type="button" aria-label="Open navigation menu">☰</button><div><h1>John's Market Theory Lab</h1><small>A market study that updates using public exchange data</small></div></div><div class="status"><i id="dot" class="dot"></i><span id="connection">Connecting to market…</span><button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to light mode" title="Change appearance"><span id="themeIcon" aria-hidden="true">☀</span><span id="themeLabel">Light mode</span></button></div></header>
 <main id="dashboardPage">
 <section class="panel dashboard-summary"><h2>John's progress at a glance</h2><div class="metrics">
 <div class="metric"><span>How much is in John's current bag</span><b id="homeBag">—</b><small id="homeBagDetail">Waiting for John to begin</small><div class="bar"><i id="homeBagBar"></i></div></div>
@@ -302,6 +341,19 @@ main#dashboardPage{margin-left:238px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+const THEME_KEY="johnMarketLab:theme:v1";
+function applyTheme(theme,save=true){
+ const next=theme==="light"?"light":"dark";
+ document.documentElement.dataset.theme=next;
+ const toggle=$("themeToggle"),icon=$("themeIcon"),label=$("themeLabel");
+ if(toggle){toggle.setAttribute("aria-label","Switch to "+(next==="dark"?"light":"dark")+" mode");toggle.title="Switch to "+(next==="dark"?"light":"dark")+" mode";}
+ if(icon)icon.textContent=next==="dark"?"☀":"☾";
+ if(label)label.textContent=next==="dark"?"Light mode":"Dark mode";
+ if(save){try{localStorage.setItem(THEME_KEY,next);}catch(_){}}
+}
+let savedTheme="dark";try{savedTheme=localStorage.getItem(THEME_KEY)||"dark";}catch(_){}
+applyTheme(savedTheme,false);
+
 const feedHealth={};
 function markFeed(key,status,detail){const item=feedHealth[key]||(feedHealth[key]={lastSuccessAt:0});item.status=status;item.detail=detail||item.detail||"";item.checkedAt=Date.now();if(status==="online"||status==="partial")item.lastSuccessAt=Date.now();renderDataSources();}
 function renderDataSources(){for(const key of ["candles","trades","depth","bybit","okx","dex"]){const item=feedHealth[key]||{status:"waiting",detail:"Waiting for first response",lastSuccessAt:0};const age=item.lastSuccessAt?Date.now()-item.lastSuccessAt:Infinity;let status=item.status;if(item.lastSuccessAt&&age>(["bybit","okx","dex"].includes(key)?180000:45000))status="stale";const el=$("feed-"+key+"-status"),detail=$("feed-"+key+"-detail"),time=$("feed-"+key+"-time");if(el){el.textContent=status==="online"?"Online":status==="partial"?"Partial":status==="offline"?"Unavailable":status==="stale"?"Stale":"Waiting";el.className=status;}if(detail)detail.textContent=item.detail||"No status detail";if(time)time.textContent=item.lastSuccessAt?"Last successful update: "+new Date(item.lastSuccessAt).toLocaleTimeString():"No successful update yet";}const updated=$("sourceMonitorUpdated");if(updated)updated.textContent="Monitor checked: "+new Date().toLocaleTimeString();}
@@ -1944,6 +1996,7 @@ function closeChartPage(){
  $("chartfull").textContent="Expand chart";
  requestAnimationFrame(()=>draw());
 }
+$("themeToggle").onclick=()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
 $("chartfull").onclick=openChartPage;
 $("chartPageBack").onclick=closeChartPage;
 $("chartPageZoomIn").onclick=()=>{chartZoom=Math.min(4,chartZoom*1.25);draw();};
