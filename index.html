@@ -340,6 +340,25 @@ main#dashboardPage{margin-left:238px}
  <div id="chartPageStage"></div>
 </div>
 <script>
+(function(){
+ function showStartupError(message){
+  var status=document.getElementById("connection");
+  if(status)status.textContent="App startup error: "+String(message||"JavaScript did not start").slice(0,180);
+ }
+ window.addEventListener("error",function(event){
+  showStartupError(event.message||"A script failed to load");
+ });
+ window.addEventListener("unhandledrejection",function(event){
+  var reason=event.reason;
+  showStartupError(reason&&reason.message?reason.message:String(reason||"Unhandled startup request"));
+ });
+ window.setTimeout(function(){
+  var status=document.getElementById("connection");
+  if(status&&status.textContent==="Connecting to market…")showStartupError("Startup did not reach the market loader. Please reload once.");
+ },8000);
+})();
+</script>
+<script>
 const $=id=>document.getElementById(id);
 const THEME_KEY="johnMarketLab:theme:v1";
 function applyTheme(theme,save=true){
@@ -1739,7 +1758,7 @@ $("chart").addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDista
 
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
-restoreState();loadPredictionHistory();loadPressureAlerts();
+restoreState();loadPredictionHistory();loadPressureAlerts();load();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("pressureAlertsTab").onclick=showPressureAlerts;$("pressureToast").onclick=()=>{$("pressureToast").classList.remove("show");$("pressureAlertPopup").style.display="flex";};$("pressurePopupClose").onclick=closePressurePopup;$("pressurePopupDismiss").onclick=closePressurePopup;$("pressurePopupHistory").onclick=()=>{closePressurePopup();showPressureAlerts();};$("pressureHistoryClose").onclick=closePressureHistory;$("pressureHistoryDone").onclick=closePressureHistory;$("refreshPressureNow").onclick=refreshPressureMonitor;$("clearPressureAlerts").onclick=()=>{if(confirm("Clear all saved pressure alerts from this browser?")){pressureAlerts=[];savePressureAlerts();renderPressureAlerts();}};$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{refreshForwardScenario();refreshPressureMonitor();}); $("generatePredictionNow").onclick=requestManualPrediction;refreshForwardScenario();refreshPressureMonitor();setInterval(()=>{refreshPressureMonitor();},60000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);load();setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("pressureAlertsTab").onclick=showPressureAlerts;$("pressureToast").onclick=()=>{$("pressureToast").classList.remove("show");$("pressureAlertPopup").style.display="flex";};$("pressurePopupClose").onclick=closePressurePopup;$("pressurePopupDismiss").onclick=closePressurePopup;$("pressurePopupHistory").onclick=()=>{closePressurePopup();showPressureAlerts();};$("pressureHistoryClose").onclick=closePressureHistory;$("pressureHistoryDone").onclick=closePressureHistory;$("refreshPressureNow").onclick=refreshPressureMonitor;$("clearPressureAlerts").onclick=()=>{if(confirm("Clear all saved pressure alerts from this browser?")){pressureAlerts=[];savePressureAlerts();renderPressureAlerts();}};$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{refreshForwardScenario();refreshPressureMonitor();}); $("generatePredictionNow").onclick=requestManualPrediction;refreshForwardScenario();refreshPressureMonitor();setInterval(()=>{refreshPressureMonitor();},60000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
