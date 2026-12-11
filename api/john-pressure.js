@@ -29,7 +29,7 @@ function scoreWindow(rows, count){
  for(let i=1;i<sample.length;i++){const c=sample[i],p=sample[i-1];ranges.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}
  const atr=ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:Math.max(0,last.close*.001);
  const momentum=atr>0?clamp((last.close-first.open)/(atr*Math.sqrt(Math.max(1,sample.length-1))),-1,1):0;
- return {score:clamp((total?weighted/total:0)*.68+momentum*.32,-1,1),buyerShare:allQuote>0?buyQuote/allQuote:null,medianVolume:median,lastVolume:last.quoteVolume};
+ const buyCandles=sample.filter(c=>c.close>c.open).length,sellCandles=sample.filter(c=>c.close<c.open).length,flatCandles=sample.length-buyCandles-sellCandles;let measuredBuy=0,measuredSell=0,measuredBars=0,estimatedBuy=0,estimatedSell=0;for(const c of sample){const q=Math.max(0,Number(c.quoteVolume)||0);if(Number.isFinite(c.takerBuyQuote)&&c.takerBuyQuote!==null&&q>0){const b=clamp(c.takerBuyQuote,0,q);measuredBuy+=b;measuredSell+=q-b;measuredBars++;}else{const share=clamp(.5+((c.close-c.open)/Math.max(1e-12,c.high-c.low))*.25,0,1);estimatedBuy+=q*share;estimatedSell+=q*(1-share);}}const exactFlow=measuredBars===sample.length;const buyAmount=exactFlow?measuredBuy:estimatedBuy,sellAmount=exactFlow?measuredSell:estimatedSell;return {score:clamp((total?weighted/total:0)*.68+momentum*.32,-1,1),buyerShare:allQuote>0?buyQuote/allQuote:null,medianVolume:median,lastVolume:last.quoteVolume,buyCandles,sellCandles,flatCandles,buyAmount,sellAmount,amountDifference:buyAmount-sellAmount,amountSource:exactFlow?"exchange taker-buy volume":"candle-direction estimate",flowCandles:sample.length};
 }
 function findOrderBlockBattle(rows,price,pressureScore,tf){
  const bars=rows.slice(-30),recent=bars.slice(-16),ranges=recent.slice(1).map((c,i)=>Math.max(c.high-c.low,Math.abs(c.high-recent[i].close),Math.abs(c.low-recent[i].close)));
@@ -52,10 +52,10 @@ function analyse(rows,tf,currentPrice){
  const historicalHigh=Math.max(...highs),historicalLow=Math.min(...lows);
  const range=Math.max(last.close*.0005,(historicalHigh-historicalLow)*.015);
  const recentRange=Math.max(last.close*.00035,(recentHigh-recentLow)*.04);
- const buyerShare=short.buyerShare??long.buyerShare;
+ const buyerShare=short.buyerShare??long.buyerShare;\n const flow={buyCandles:short.buyCandles,sellCandles:short.sellCandles,flatCandles:short.flatCandles,buyAmount:short.buyAmount,sellAmount:short.sellAmount,amountDifference:short.amountDifference,amountSource:short.amountSource,candles:short.flowCandles,buyShare:short.buyAmount+short.sellAmount>0?short.buyAmount/(short.buyAmount+short.sellAmount):null};
  const scanPrice=Number.isFinite(Number(currentPrice))&&Number(currentPrice)>0?Number(currentPrice):last.close;
  const orderBlockBattle=findOrderBlockBattle(rows,scanPrice,short.score,tf);
- return {timeframe:tf,score:long.score,recentScore:short.score,side:long.score>.12?"buyers":long.score<-.12?"sellers":"balanced",recentSide:short.score>.10?"buyers":short.score<-.10?"sellers":"balanced",price:last.close,closeTime:last.closeTime,volumeMultiple:short.medianVolume>0?short.lastVolume/short.medianVolume:null,buyerShare,source:rows.source||null,
+ return {timeframe:tf,flow,score:long.score,recentScore:short.score,side:long.score>.12?"buyers":long.score<-.12?"sellers":"balanced",recentSide:short.score>.10?"buyers":short.score<-.10?"sellers":"balanced",price:last.close,closeTime:last.closeTime,volumeMultiple:short.medianVolume>0?short.lastVolume/short.medianVolume:null,buyerShare,source:rows.source||null,
  demandZone:{low:Math.max(0,historicalLow-range),high:historicalLow+range,center:historicalLow},
  supplyZone:{low:Math.max(0,historicalHigh-range),high:historicalHigh+range,center:historicalHigh},
  recentDemandZone:{low:Math.max(0,recentLow-recentRange),high:recentLow+recentRange,center:recentLow},
@@ -94,9 +94,9 @@ function combine(results,symbol,currentPrice){
  const sorted=valid.slice().sort((a,b)=>Math.abs(b.recentScore)-Math.abs(a.recentScore));
  const agreeing=side==="buyers"?(isFresh?recentBuyers:buyers):(side==="sellers"?(isFresh?recentSellers:sellers):[]);
  const strength=Math.round(Math.abs(isFresh?recentOverall:overall)*100);
- const alert=side!=="balanced"?{
+ const focus=valid.find(x=>x.timeframe==="15m")||valid[0];\n const flow=focus?.flow||null;\n const alert=side!=="balanced"?{
   id:symbol+"|"+side+"|"+(isFresh?"fresh":"established")+"|"+Math.floor(Date.now()/120000),
-  symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",side,price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,
+  symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",side,price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
   pressureAge:isFresh?"Fresh pressure move":"Established pressure zone",
   zoneType:side==="buyers"?(isFresh?"Recent buying-pressure area":"Established buying accumulation region"):(isFresh?"Recent selling-pressure area":"Established selling accumulation region"),
   strength,overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
@@ -109,7 +109,7 @@ function combine(results,symbol,currentPrice){
   arrivedAt:new Date().toISOString(),
   note:"Estimated from recent and completed candle bodies, close position, relative volume and momentum across multiple timeframes. It is not confirmed exchange-wide order flow."
  }:null;
- return {symbol,checkedAt:new Date().toISOString(),timeframes:valid,support,resistance,nextDirection,nextArea,currentBlockBattle,dominance:{side,strength,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,balancedCount:valid.length-buyers.length-sellers.length,score:overall,recentScore:recentOverall},buyingZone:side==="buyers"?zone:null,sellingZone:side==="sellers"?zone:null,alert,source:"recent and multi-timeframe completed-candle pressure estimate"};
+ return {symbol,checkedAt:new Date().toISOString(),timeframes:valid,flow,support,resistance,nextDirection,nextArea,currentBlockBattle,dominance:{side,strength,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,balancedCount:valid.length-buyers.length-sellers.length,score:overall,recentScore:recentOverall},buyingZone:side==="buyers"?zone:null,sellingZone:side==="sellers"?zone:null,alert,source:"recent and multi-timeframe completed-candle pressure estimate"};
 }
 module.exports=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"POST required"});
