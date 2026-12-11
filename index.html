@@ -1693,11 +1693,6 @@ function renderAllTimeframePost100(){
   const currentZoneText=currentZone&&Number.isFinite(Number(currentZone.low))&&Number.isFinite(Number(currentZone.high))?fmt(Number(currentZone.low))+" – "+fmt(Number(currentZone.high))+" · "+(Number(j?.direction)===1?"BUY collection":"SELL collection"):"Waiting for current-bag collection zone";
   const collectionZone=nb?.collectionZone;
   const nextZone=collectionZone&&Number.isFinite(Number(collectionZone.low))&&Number.isFinite(Number(collectionZone.high))?fmt(Number(collectionZone.low))+" – "+fmt(Number(collectionZone.high))+" · "+(Number(nb.direction)===1?"BUY collection":"SELL collection"):"Waiting for next-bag collection zone";
-  const nextDestinationPrice=Number(nb?.targetPrice)||Number(nb?.destinationModel?.price)||0;
-  const currentDest=currentDestinationPrice>0?fmt(currentDestinationPrice)+(j?.destinationReached?" · reached":" · current journey"):j?.destinationReached?"Reached":j?"Target pending":"—";
-  const nextDest=nextDestinationPrice>0?fmt(nextDestinationPrice)+" · "+(Number(nb?.direction)===1?"BUY journey":"SELL journey"):"Waiting for next-bag target";
-  const collectionZone=nb?.collectionZone;
-  const nextZone=collectionZone&&Number.isFinite(Number(collectionZone.low))&&Number.isFinite(Number(collectionZone.high))?fmt(Number(collectionZone.low))+" – "+fmt(Number(collectionZone.high))+" · "+(Number(nb.direction)===1?"BUY collection":"SELL collection"):"Waiting for next-bag collection zone";
   const dest=destinationPrice>0?fmt(destinationPrice)+(j?.destinationReached?" · reached":" · structure target"):j?.destinationReached?"Reached":j?"Target pending":"—";
   const deliveryText=j&&cap>0?Math.min(100,delivery/cap*100).toFixed(1)+"%":"—";
   const remainingAmount=j&&cap>0?snap.remaining:0;
