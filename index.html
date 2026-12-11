@@ -362,23 +362,26 @@ main#dashboardPage{margin-left:238px}
    </div>
   </div>
   <div class="decision">
-   <h2>Optional screenshot preview</h2>
-   <input id="chartScreenshotFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display:block;width:100%;margin:12px 0;color:var(--text)">
-   <div class="muted" id="chartScreenshotStatus">Choose a PNG, JPG, WEBP or GIF screenshot (maximum 12 MB).</div>
+   <h2>Upload chart screenshot</h2>
+   <input id="chartScreenshotFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:block;width:100%;margin:12px 0;color:var(--text)">
+   <div class="muted" id="chartScreenshotStatus">Choose a PNG, JPG or WEBP screenshot (maximum 3 MB).</div>
    <img id="chartScreenshotPreview" alt="Selected chart screenshot preview" style="display:none;max-width:100%;max-height:520px;object-fit:contain;margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#080d18">
-   <canvas id="chartScreenshotCanvas" style="display:none"></canvas>
-   <div class="toolbar" style="margin-top:14px"><button id="analyzeChartScreenshot" type="button" disabled>Analyze on this device</button><button id="clearChartScreenshot" type="button">Clear screenshot</button></div>
+   <div class="toolbar" style="margin-top:14px;flex-wrap:wrap">
+    <button id="analyzeChartScreenshot" type="button" disabled>Website-only analysis</button>
+    <button id="analyzeChartScreenshotAdvanced" type="button" disabled>Advanced image analysis</button>
+    <button id="clearChartScreenshot" type="button">Clear screenshot</button>
+   </div>
+   <p class="muted" style="margin-top:10px">Website-only keeps the image on this device. Advanced sends it to the site's configured vision service for interpretation; the image is not saved by the analysis endpoint.</p>
   </div>
   <div id="chartScreenshotResults" class="decision" style="display:none">
-   <h2>Basic image-colour scan · not market analysis</h2>
+   <h2>Screenshot analysis</h2>
    <div class="metrics">
-    <div class="metric"><span>Green-colour pixel share</span><b id="chartGreenShare">—</b><small>Approximate visual colour count, not buy volume.</small></div>
-    <div class="metric"><span>Red-colour pixel share</span><b id="chartRedShare">—</b><small>Approximate visual colour count, not sell volume.</small></div>
-    <div class="metric"><span>Right-side colour balance</span><b id="chartRightBalance">—</b><small>Pixels in the rightmost part of the screenshot.</small></div>
-    <div class="metric"><span>Image dimensions</span><b id="chartImageDimensions">—</b><small>Image size processed locally.</small></div>
+    <div class="metric"><span>Take profit (study estimate)</span><b id="chartTakeProfit">—</b><small id="chartTakeProfitDetail">—</small></div>
+    <div class="metric"><span>Stop loss (study estimate)</span><b id="chartStopLoss">—</b><small id="chartStopLossDetail">—</small></div>
+    <div class="metric"><span>Invalidation</span><b id="chartInvalidation">—</b><small id="chartInvalidationDetail">—</small></div>
    </div>
    <p id="chartVisualInterpretation" class="muted" style="margin-top:14px;line-height:1.6"></p>
-   <p class="muted" style="font-size:12px;line-height:1.6">Limitations: this first browser-only version counts common red/green pixels. It does not reliably identify candle boundaries, indicators, support/resistance, liquidity, chart symbols or timeframes, and it does not predict price direction. Results can be affected by chart themes, labels and drawings. Do not use this scan as a trading signal.</p>
+   <p class="muted" id="chartAnalysisMode" style="font-size:12px;line-height:1.6"></p>
   </div>
   <div class="decision"><strong>Privacy and accuracy</strong><p class="muted" style="margin:8px 0 0">The selected image stays in this browser tab. No image upload request is made. A full AI interpretation would require a model running locally on the device or sending the image to a separate AI service; this version deliberately does neither.</p></div>
  </section>
@@ -2182,70 +2185,58 @@ function runLiveMarketAnalysis(){
 }
 $("analyzeLiveMarket").addEventListener("click",runLiveMarketAnalysis);
 
-/* Local-only chart screenshot scan: no fetch, upload, or external model calls. */
+/* Two screenshot modes: local-only check and server-side vision interpretation. */
 let chartScreenshotObjectUrl=null;
 function clearChartScreenshot(){
- const input=$("chartScreenshotFile"),preview=$("chartScreenshotPreview"),status=$("chartScreenshotStatus"),run=$("analyzeChartScreenshot"),results=$("chartScreenshotResults");
+ const input=$("chartScreenshotFile"),preview=$("chartScreenshotPreview"),status=$("chartScreenshotStatus"),results=$("chartScreenshotResults");
  if(chartScreenshotObjectUrl){URL.revokeObjectURL(chartScreenshotObjectUrl);chartScreenshotObjectUrl=null;}
- if(input)input.value="";
- if(preview){preview.removeAttribute("src");preview.style.display="none";}
- if(status)status.textContent="Choose a PNG, JPG, WEBP or GIF screenshot (maximum 12 MB).";
- if(run)run.disabled=true;
- if(results)results.style.display="none";
+ if(input)input.value="";if(preview){preview.removeAttribute("src");preview.style.display="none";}
+ if(status)status.textContent="Choose a PNG, JPG or WEBP screenshot (maximum 3 MB).";
+ $("analyzeChartScreenshot").disabled=true;$("analyzeChartScreenshotAdvanced").disabled=true;if(results)results.style.display="none";
 }
 $("chartScreenshotFile").addEventListener("change",()=>{
- const file=$("chartScreenshotFile").files&&$("chartScreenshotFile").files[0];
- clearChartScreenshot();
- if(!file)return;
- if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){ $("chartScreenshotStatus").textContent="Please choose a PNG, JPG, WEBP or GIF image.";return; }
- if(file.size>12*1024*1024){$("chartScreenshotStatus").textContent="That image is larger than 12 MB. Choose a smaller screenshot.";return;}
- chartScreenshotObjectUrl=URL.createObjectURL(file);
- const preview=$("chartScreenshotPreview");
- preview.onload=()=>{$("chartScreenshotStatus").textContent="Screenshot ready. It remains in this browser tab."; $("analyzeChartScreenshot").disabled=false;};
- preview.onerror=()=>{$("chartScreenshotStatus").textContent="This image could not be previewed. Try another screenshot.";};
+ const file=$("chartScreenshotFile").files&&$("chartScreenshotFile").files[0];clearChartScreenshot();if(!file)return;
+ if(!/^image\/(png|jpeg|webp)$/.test(file.type)){$("chartScreenshotStatus").textContent="Please choose a PNG, JPG or WEBP image.";return;}
+ if(file.size>3*1024*1024){$("chartScreenshotStatus").textContent="Choose an image smaller than 3 MB.";return;}
+ chartScreenshotObjectUrl=URL.createObjectURL(file);const preview=$("chartScreenshotPreview");
+ preview.onload=()=>{$("chartScreenshotStatus").textContent="Screenshot ready. Choose an analysis mode.";$("analyzeChartScreenshot").disabled=false;$("analyzeChartScreenshotAdvanced").disabled=false;};
+ preview.onerror=()=>{$("chartScreenshotStatus").textContent="This image could not be previewed.";};
  preview.src=chartScreenshotObjectUrl;preview.style.display="block";
 });
 $("clearChartScreenshot").onclick=clearChartScreenshot;
+function showScreenshotLevels(levels,mode){
+ $("chartTakeProfit").textContent=levels.takeProfit||"Not established";$("chartTakeProfitDetail").textContent=levels.takeProfitDetail||"";
+ $("chartStopLoss").textContent=levels.stopLoss||"Not established";$("chartStopLossDetail").textContent=levels.stopLossDetail||"";
+ $("chartInvalidation").textContent=levels.invalidation||"Not established";$("chartInvalidationDetail").textContent=levels.invalidationDetail||"";
+ $("chartVisualInterpretation").textContent=levels.summary||"Not enough readable information.";
+ $("chartAnalysisMode").textContent=mode;$("chartScreenshotResults").style.display="block";$("chartScreenshotResults").scrollIntoView({behavior:"smooth",block:"start"});
+}
 $("analyzeChartScreenshot").onclick=()=>{
- const preview=$("chartScreenshotPreview"),canvas=$("chartScreenshotCanvas"),results=$("chartScreenshotResults");
- if(!preview||!preview.complete||!preview.naturalWidth){$("chartScreenshotStatus").textContent="Choose a screenshot first.";return;}
- const scale=Math.min(1,1000/preview.naturalWidth,700/preview.naturalHeight);
+ const preview=$("chartScreenshotPreview");if(!preview||!preview.complete||!preview.naturalWidth)return;
+ const canvas=document.createElement("canvas"),scale=Math.min(1,900/preview.naturalWidth,650/preview.naturalHeight);
  canvas.width=Math.max(1,Math.round(preview.naturalWidth*scale));canvas.height=Math.max(1,Math.round(preview.naturalHeight*scale));
  const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(preview,0,0,canvas.width,canvas.height);
- let pixels;
- try{pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;}catch(e){$("chartScreenshotStatus").textContent="The browser could not read this image. Try another file.";return;}
- let green=0,red=0,other=0,rightGreen=0,rightRed=0,leftGreen=0,leftRed=0;
- for(let y=0;y<canvas.height;y+=2)for(let x=0;x<canvas.width;x+=2){
-  const i=(y*canvas.width+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b),sat=max?((max-min)/max):0;
-  if(sat<.28||max<65)continue;
-  const isGreen=g>r*1.22&&g>b*1.12&&g-r>22;
-  const isRed=r>g*1.22&&r>b*1.12&&r-g>22;
-  if(isGreen){green++;if(x>canvas.width*.6)rightGreen++;else leftGreen++;}
-  else if(isRed){red++;if(x>canvas.width*.6)rightRed++;else leftRed++;}
-  else other++;
- }
- const total=green+red,share=(n)=>total?Math.round(n/total*100)+"%":"Not detected";
- $("chartGreenShare").textContent=share(green);$("chartRedShare").textContent=share(red);
- $("chartImageDimensions").textContent=preview.naturalWidth+" × "+preview.naturalHeight;
- const rightTotal=rightGreen+rightRed;
- $("chartRightBalance").textContent=rightTotal?rightGreen>rightRed?"More green pixels":rightRed>rightGreen?"More red pixels":"Roughly balanced":"Not detected";
- let summary;
- if(total<80)summary="The scan did not find enough clearly red or green pixels to describe the chart colours. Your chart theme may use different colours, or the screenshot may contain mostly other interface elements.";
- else{
-  const dominant=green>red?"green":red>green?"red":"balanced";
-  const delta=Math.abs(green-red)/total;
-  summary="Among the sampled red/green pixels, "+dominant+" is more common ("+share(green)+" green and "+share(red)+" red). ";
-  if(delta<.12)summary+="The colour balance is close, so this scan finds no strong colour dominance. ";
-  else summary+="This is only a screenshot colour count; it does not establish bullish or bearish market structure. ";
-  if(rightTotal)summary+="On the right side, "+(rightGreen>rightRed?"green":rightRed>rightGreen?"red":"mixed")+" pixels are more common. ";
-  summary+="Pixel colours can come from candles, indicators, buttons, labels or drawings.";
- }
- $("chartVisualInterpretation").textContent=summary;
- results.style.display="block";
- $("chartScreenshotStatus").textContent="Local scan complete. No image was sent over the network.";
- results.scrollIntoView({behavior:"smooth",block:"start"});
+ try{ctx.getImageData(0,0,canvas.width,canvas.height);}catch(e){$("chartScreenshotStatus").textContent="Browser could not inspect this image.";return;}
+ showScreenshotLevels({
+  takeProfit:"Not reliably readable",takeProfitDetail:"Local mode cannot reliably read price scale or chart targets.",
+  stopLoss:"Not reliably readable",stopLossDetail:"Local mode cannot identify a valid stop level.",
+  invalidation:"Not reliably readable",invalidationDetail:"Local mode cannot interpret candle structure and labels.",
+  summary:"The screenshot was loaded locally, but this lightweight website-only check cannot reliably recognise chart candles, indicators or price-axis labels. It deliberately does not guess price levels."
+ },"Website-only · image stayed on this device. Use Advanced image analysis for visual chart interpretation.");
+ $("chartScreenshotStatus").textContent="Local image check complete. Nothing was uploaded.";
 };
-
+$("analyzeChartScreenshotAdvanced").onclick=async()=>{
+ const file=$("chartScreenshotFile").files&&$("chartScreenshotFile").files[0];if(!file)return;
+ const button=$("analyzeChartScreenshotAdvanced"),status=$("chartScreenshotStatus");button.disabled=true;status.textContent="Running advanced image analysis…";
+ try{
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not read image"));reader.readAsDataURL(file);});
+  const response=await fetch("/api/chart-image-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image:dataUrl})});
+  const payload=await response.json();if(!response.ok)throw Error(payload.error||"Advanced analysis is unavailable.");
+  showScreenshotLevels(payload,"Advanced vision analysis · screenshot sent to the configured server-side AI provider; endpoint does not save it.");
+  status.textContent="Advanced screenshot analysis complete.";
+ }catch(e){status.textContent=e.message||"Advanced image analysis failed.";}
+ finally{button.disabled=false;}
+};
 window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();loadPressureAlerts();load();
