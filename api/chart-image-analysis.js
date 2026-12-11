@@ -22,10 +22,10 @@ module.exports = async function handler(req, res) {
     const prompt = [
       "You are a cautious chart-image reading assistant for an educational market-study website.",
       "Read only what is visibly supported by the screenshot. Identify the instrument, timeframe, current visible price, and whether the visible setup is bullish, bearish, or unclear if possible.",
-      "Return one hypothetical study scenario, not a trade instruction. Give Take Profit, Stop Loss, and Invalidation as exact price levels only when the price scale and chart structure are readable and the levels are reasonably supported by visible swing structure/support/resistance.",
+      "Return one hypothetical study scenario, not a trade instruction. Give Entry, Take Profit, Stop Loss, and Invalidation only when supported by the screenshot. Entry must be the clearly readable current/last price shown on the chart, never a suggested order price. Give Take Profit, Stop Loss, and Invalidation as exact price levels only when the price scale and chart structure are readable and the levels are reasonably supported by visible swing structure/support/resistance.",
       "Never invent a price, assume an unreadable axis, promise a win rate, or claim certainty. If the chart is cropped, blurry, or ambiguous, return null for the affected level and explain what is unreadable.",
       "Take profit should be a plausible nearby structural target; stop loss should be beyond the relevant structure; invalidation should state the price/condition that disproves the scenario. Include whether the scenario is bullish/bearish/unclear and a concise rationale.",
-      "Respond with JSON only using keys: direction, instrument, timeframe, takeProfit, takeProfitDetail, stopLoss, stopLossDetail, invalidation, invalidationDetail, summary. Use strings or null for levels. Do not include markdown."
+      "Respond with JSON only using keys: direction, instrument, timeframe, entry, entryDetail, takeProfit, takeProfitDetail, stopLoss, stopLossDetail, invalidation, invalidationDetail, summary. Use strings or null for levels. Do not include markdown."
     ].join(" ");
 
     const upstream = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -59,6 +59,8 @@ module.exports = async function handler(req, res) {
     const result = JSON.parse(raw);
     const clean = value => typeof value === "string" && value.trim() ? value.trim().slice(0, 180) : null;
     return send(res, 200, {
+      entry: clean(result.entry) || "Not established",
+      entryDetail: clean(result.entryDetail) || "A readable current price was not available.",
       takeProfit: clean(result.takeProfit) || "Not established",
       takeProfitDetail: clean(result.takeProfitDetail) || "Not readable from this screenshot.",
       stopLoss: clean(result.stopLoss) || "Not established",
