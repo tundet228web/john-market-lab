@@ -22,18 +22,49 @@ async function getRows(symbol,tf){
  return {rows,source:"Bybit spot fallback"};
 }
 async function getLiveTradeFlow(symbol,fallback){
- const hosts=["https://api.binance.com","https://data-api.binance.vision"];
- for(const host of hosts){
-  try{
-   const u=new URL(host+"/api/v3/aggTrades");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","1000");
-   const r=await fetch(u,{signal:AbortSignal.timeout(2500)});if(!r.ok)throw Error("HTTP "+r.status);const trades=await r.json();if(!Array.isArray(trades)||!trades.length)throw Error("No aggregate trades");
-   let buyAmount=0,sellAmount=0;
-   for(const t of trades){const quote=(Number(t.p)||0)*(Number(t.q)||0);if(!Number.isFinite(quote)||quote<=0)continue;if(t.m===true)sellAmount+=quote;else buyAmount+=quote;}
-   const first=Number(trades[0].T),last=Number(trades.at(-1).T);
-   return {buyAmount,sellAmount,amountDifference:buyAmount-sellAmount,amountSource:"Binance aggregate trades · last "+trades.length+" trades",tradeCount:trades.length,snapshotAt:new Date(last||Date.now()).toISOString(),snapshotWindowStart:Number.isFinite(first)?new Date(first).toISOString():null,snapshotWindowEnd:Number.isFinite(last)?new Date(last).toISOString():new Date().toISOString(),isLiveTradeSnapshot:true};
-  }catch(_){}
- }
- return {...(fallback||{}),snapshotAt:new Date().toISOString(),amountSource:(fallback?.amountSource||"completed-candle estimate")+" · latest available fallback",isLiveTradeSnapshot:false};
+ const quoteAsset=symbol.endsWith("USDT")?"USDT":symbol.endsWith("USDC")?"USDC":symbol.endsWith("USD")?"USD":null;
+ const unavailable=(exchange,reason)=>({exchange,status:"UNAVAILABLE",recordCount:0,buyAmount:0,sellAmount:0,amountDifference:0,reason});
+ if(!quoteAsset)return {...(fallback||{}),isLiveTradeSnapshot:false,exchangeCount:0,exchanges:[unavailable("Binance","Unsupported quote asset"),unavailable("Bybit","Unsupported quote asset"),unavailable("OKX","Unsupported quote asset")],amountSource:"Completed-candle estimate · live exchange sample unavailable for this quote asset"};
+ const readJson=async(url,ms=3500)=>{const response=await fetch(url,{signal:AbortSignal.timeout(ms)});if(!response.ok)throw Error("HTTP "+response.status);return response.json();};
+ const sumRecords=(exchange,records,shape)=>{
+  let buyAmount=0,sellAmount=0,first=Infinity,last=0,count=0;
+  for(const t of records){
+   const px=Number(shape.price(t)),qty=Number(shape.size(t)),ts=Number(shape.time(t)),side=String(shape.side(t)||"").toLowerCase();
+   const quote=px*qty;if(!Number.isFinite(quote)||quote<=0||!["buy","sell"].includes(side))continue;
+   if(side==="buy")buyAmount+=quote;else sellAmount+=quote;
+   if(Number.isFinite(ts)){first=Math.min(first,ts);last=Math.max(last,ts);}count++;
+  }
+  if(!count)throw Error("No usable trade records");
+  return {exchange,status:"LIVE",recordCount:count,buyAmount,sellAmount,amountDifference:buyAmount-sellAmount,firstTradeAt:new Date(first).toISOString(),lastTradeAt:new Date(last).toISOString()};
+ };
+ const jobs=[
+  (async()=>{
+   let trades,source="Binance";
+   try{const u=new URL("https://api.binance.com/api/v3/aggTrades");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","1000");trades=await readJson(u.toString(),3000);}
+   catch(_){const u=new URL("https://data-api.binance.vision/api/v3/aggTrades");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","1000");trades=await readJson(u.toString(),3000);source="Binance public-data mirror";}
+   if(!Array.isArray(trades)||!trades.length)throw Error("No aggregate trade records");
+   const result=sumRecords("Binance",trades,{price:t=>t.p,size:t=>t.q,time:t=>t.T,side:t=>t.m===true?"sell":"buy"});
+   result.source=source+" aggregate trades";result.recordType="aggregate trade records";return result;
+  })(),
+  (async()=>{
+   const u=new URL("https://api.bybit.com/v5/market/recent-trade");u.searchParams.set("category","spot");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","60");
+   const payload=await readJson(u.toString(),3500);if(payload.retCode!==0||!Array.isArray(payload.result?.list)||!payload.result.list.length)throw Error(payload.retMsg||"No Bybit spot records");
+   const result=sumRecords("Bybit",payload.result.list,{price:t=>t.price,size:t=>t.size,time:t=>t.time,side:t=>t.side});
+   result.source="Bybit spot recent trades";result.recordType="trade records";return result;
+  })(),
+  (async()=>{
+   const base=symbol.slice(0,-quoteAsset.length);if(!base)throw Error("Cannot map symbol to OKX instrument");
+   const u=new URL("https://www.okx.com/api/v5/market/trades");u.searchParams.set("instId",base+"-"+quoteAsset);u.searchParams.set("limit","500");
+   const payload=await readJson(u.toString(),3500);if(payload.code!=="0"||!Array.isArray(payload.data)||!payload.data.length)throw Error(payload.msg||"No OKX spot records");
+   const result=sumRecords("OKX",payload.data,{price:t=>t.px,size:t=>t.sz,time:t=>t.ts,side:t=>t.side});
+   result.source="OKX spot recent trades";result.recordType="trade records";return result;
+  })()
+ ];
+ const settled=await Promise.allSettled(jobs),exchanges=settled.map((item,i)=>item.status==="fulfilled"?item.value:unavailable(["Binance","Bybit","OKX"][i],String(item.reason?.message||"Feed unavailable").slice(0,100)));
+ const active=exchanges.filter(x=>x.status==="LIVE"),buyAmount=active.reduce((s,x)=>s+x.buyAmount,0),sellAmount=active.reduce((s,x)=>s+x.sellAmount,0),recordCount=active.reduce((s,x)=>s+x.recordCount,0);
+ if(!active.length)return {...(fallback||{}),isLiveTradeSnapshot:false,exchangeCount:0,recordCount:0,tradeCount:0,exchanges,quoteAsset,amountSource:"Completed-candle estimate · all live exchange feeds unavailable",snapshotAt:new Date().toISOString()};
+ const firstTimes=active.map(x=>Date.parse(x.firstTradeAt)).filter(Number.isFinite),lastTimes=active.map(x=>Date.parse(x.lastTradeAt)).filter(Number.isFinite);
+ return {buyAmount,sellAmount,amountDifference:buyAmount-sellAmount,quoteAsset,amountSource:"Combined public spot snapshots · "+active.map(x=>x.exchange).join(" + "),recordCount,tradeCount:recordCount,exchangeCount:active.length,exchangeCountRequested:3,exchanges,snapshotAt:new Date(Math.max(...lastTimes)).toISOString(),snapshotWindowStart:new Date(Math.min(...firstTimes)).toISOString(),snapshotWindowEnd:new Date(Math.max(...lastTimes)).toISOString(),isLiveTradeSnapshot:true,sampleNote:"Separate latest samples from each exchange; Binance records are aggregated trade records. This is not total exchange-wide or global market volume."};
 }
 function scoreWindow(rows, count){
  const sample=rows.slice(-count),vols=sample.map(x=>x.quoteVolume).filter(x=>x>0).sort((a,b)=>a-b),median=vols.length?vols[Math.floor(vols.length/2)]:0;
