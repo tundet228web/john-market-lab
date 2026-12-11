@@ -26,7 +26,7 @@ async function getLiveTradeFlow(symbol,fallback){
  for(const host of hosts){
   try{
    const u=new URL(host+"/api/v3/aggTrades");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","1000");
-   const r=await fetch(u);if(!r.ok)throw Error("HTTP "+r.status);const trades=await r.json();if(!Array.isArray(trades)||!trades.length)throw Error("No aggregate trades");
+   const r=await fetch(u,{signal:AbortSignal.timeout(2500)});if(!r.ok)throw Error("HTTP "+r.status);const trades=await r.json();if(!Array.isArray(trades)||!trades.length)throw Error("No aggregate trades");
    let buyAmount=0,sellAmount=0;
    for(const t of trades){const quote=(Number(t.p)||0)*(Number(t.q)||0);if(!Number.isFinite(quote)||quote<=0)continue;if(t.m===true)sellAmount+=quote;else buyAmount+=quote;}
    const first=Number(trades[0].T),last=Number(trades.at(-1).T);
@@ -111,13 +111,17 @@ function combine(results,symbol,currentPrice){
  const strength=Math.round(Math.abs(isFresh?recentOverall:overall)*100);
  const focus=valid.find(x=>x.timeframe==="15m")||valid[0];
  const flow=focus?.flow||null;
- const alert=side!=="balanced"?{
-  id:symbol+"|"+side+"|"+(isFresh?"fresh":"established")+"|"+Math.floor(Date.now()/120000),
-  symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",side,price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
-  pressureAge:isFresh?"Fresh pressure move":"Established pressure zone",
+ const decisiveBlock=["buyers_defending","sellers_overpowering","sellers_defending","buyers_overpowering"].includes(blockReading);
+ const blockAlert=side==="balanced"&&decisiveBlock&&blockRows.length>=2&&Number(blockCounts[blockReading])>=2;
+ const blockSide=["buyers_defending","buyers_overpowering"].includes(blockReading)?"buyers":"sellers";
+ const alertSide=side!=="balanced"?side:(blockAlert?blockSide:"balanced");
+ const alert=alertSide!=="balanced"?{
+  id:symbol+"|"+alertSide+"|"+(isFresh?"fresh":"established")+"|"+(blockAlert?"block-"+blockReading:"dominance")+"|"+Math.floor(Date.now()/120000),
+  symbol,direction:alertSide==="buyers"?"buy_pressure":"sell_pressure",side:alertSide,marketDominance:side,alertReason:blockAlert?"order_block_battle":"multi_timeframe_dominance",price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
+  pressureAge:blockAlert?"Order-block battle update":(isFresh?"Fresh pressure move":"Established pressure zone"),
   zoneType:side==="buyers"?(isFresh?"Recent buying-pressure area":"Established buying accumulation region"):(isFresh?"Recent selling-pressure area":"Established selling accumulation region"),
-  strength,overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
-  agreeingTimeframes:agreeing.map(x=>x.timeframe),buyerTimeframes:buyers.map(x=>x.timeframe),sellerTimeframes:sellers.map(x=>x.timeframe),
+  strength:blockAlert?Math.round(blockRows.filter(x=>x.orderBlockBattle.reading===blockReading).length/Math.max(1,valid.length)*100):Math.round(Math.abs(isFresh?recentOverall:overall)*100),overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
+  agreeingTimeframes:blockAlert?blockRows.filter(x=>x.orderBlockBattle.reading===blockReading).map(x=>x.timeframe):agreeing.map(x=>x.timeframe),buyerTimeframes:buyers.map(x=>x.timeframe),sellerTimeframes:sellers.map(x=>x.timeframe),
   recentBuyerTimeframes:recentBuyers.map(x=>x.timeframe),recentSellerTimeframes:recentSellers.map(x=>x.timeframe),
   timeframeCount:valid.length,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,
   supportZone:side==="buyers"?zone:null,resistanceZone:side==="sellers"?zone:null,
