@@ -21,6 +21,20 @@ async function getRows(symbol,tf){
  if(rows.length<12)throw Error("Not enough completed candles for "+tf);
  return {rows,source:"Bybit spot fallback"};
 }
+async function getLiveTradeFlow(symbol,fallback){
+ const hosts=["https://api.binance.com","https://data-api.binance.vision"];
+ for(const host of hosts){
+  try{
+   const u=new URL(host+"/api/v3/aggTrades");u.searchParams.set("symbol",symbol);u.searchParams.set("limit","1000");
+   const r=await fetch(u);if(!r.ok)throw Error("HTTP "+r.status);const trades=await r.json();if(!Array.isArray(trades)||!trades.length)throw Error("No aggregate trades");
+   let buyAmount=0,sellAmount=0;
+   for(const t of trades){const quote=(Number(t.p)||0)*(Number(t.q)||0);if(!Number.isFinite(quote)||quote<=0)continue;if(t.m===true)sellAmount+=quote;else buyAmount+=quote;}
+   const first=Number(trades[0].T),last=Number(trades.at(-1).T);
+   return {buyAmount,sellAmount,amountDifference:buyAmount-sellAmount,amountSource:"Binance aggregate trades · last "+trades.length+" trades",tradeCount:trades.length,snapshotAt:new Date(last||Date.now()).toISOString(),snapshotWindowStart:Number.isFinite(first)?new Date(first).toISOString():null,snapshotWindowEnd:Number.isFinite(last)?new Date(last).toISOString():new Date().toISOString(),isLiveTradeSnapshot:true};
+  }catch(_){}
+ }
+ return {...(fallback||{}),snapshotAt:new Date().toISOString(),amountSource:(fallback?.amountSource||"completed-candle estimate")+" · latest available fallback",isLiveTradeSnapshot:false};
+}
 function scoreWindow(rows, count){
  const sample=rows.slice(-count),vols=sample.map(x=>x.quoteVolume).filter(x=>x>0).sort((a,b)=>a-b),median=vols.length?vols[Math.floor(vols.length/2)]:0;
  let weighted=0,total=0,buyQuote=0,allQuote=0;
@@ -120,7 +134,7 @@ module.exports=async(req,res)=>{
  if(!/^[A-Z0-9]{5,20}$/.test(symbol))return send(res,400,{error:"Invalid symbol."});
  try{
   const results=await Promise.all(TIMEFRAMES.map(async tf=>{try{const feed=await getRows(symbol,tf);const result=analyse(feed.rows,tf,currentPrice);result.source=feed.source;return result;}catch(error){return {timeframe:tf,error:String(error.message||error)};}}));
-  const valid=results.filter(x=>!x.error),combined=combine(valid,symbol,currentPrice);
+  const valid=results.filter(x=>!x.error),combined=combine(valid,symbol,currentPrice);const liveFlow=await getLiveTradeFlow(symbol,combined.flow);combined.flow=liveFlow;if(combined.alert)combined.alert.flow=liveFlow;
   return send(res,200,{...combined,failedTimeframes:results.filter(x=>x.error).map(x=>({timeframe:x.timeframe,error:x.error})),timeframesChecked:valid.length,timeframesRequested:TIMEFRAMES.length});
  }catch(error){return send(res,502,{error:"Could not scan all timeframe pressure.",detail:String(error.message||error).slice(0,220)});}
 };
