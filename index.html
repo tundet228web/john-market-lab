@@ -2212,18 +2212,19 @@ function showScreenshotLevels(levels,mode){
  $("chartAnalysisMode").textContent=mode;$("chartScreenshotResults").style.display="block";$("chartScreenshotResults").scrollIntoView({behavior:"smooth",block:"start"});
 }
 $("analyzeChartScreenshot").onclick=()=>{
- const preview=$("chartScreenshotPreview");if(!preview||!preview.complete||!preview.naturalWidth)return;
- const canvas=document.createElement("canvas"),scale=Math.min(1,900/preview.naturalWidth,650/preview.naturalHeight);
- canvas.width=Math.max(1,Math.round(preview.naturalWidth*scale));canvas.height=Math.max(1,Math.round(preview.naturalHeight*scale));
- const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(preview,0,0,canvas.width,canvas.height);
- try{ctx.getImageData(0,0,canvas.width,canvas.height);}catch(e){$("chartScreenshotStatus").textContent="Browser could not inspect this image.";return;}
- showScreenshotLevels({
-  takeProfit:"Not reliably readable",takeProfitDetail:"Local mode cannot reliably read price scale or chart targets.",
-  stopLoss:"Not reliably readable",stopLossDetail:"Local mode cannot identify a valid stop level.",
-  invalidation:"Not reliably readable",invalidationDetail:"Local mode cannot interpret candle structure and labels.",
-  summary:"The screenshot was loaded locally, but this lightweight website-only check cannot reliably recognise chart candles, indicators or price-axis labels. It deliberately does not guess price levels."
- },"Website-only · image stayed on this device. Use Advanced image analysis for visual chart interpretation.");
- $("chartScreenshotStatus").textContent="Local image check complete. Nothing was uploaded.";
+ const preview=$("chartScreenshotPreview");if(!preview||!preview.complete||!preview.naturalWidth){$("chartScreenshotStatus").textContent="Choose a screenshot first.";return;}
+ try{
+  const a=lmAnalyze(closedCandles()),p=a.last.c,fp=n=>fmt(n),sym=$("symbol").value,tf=$("interval").value;
+  let levels={takeProfit:"No clear scenario",takeProfitDetail:"Bullish evidence "+a.bull+"/5 · bearish evidence "+a.bear+"/5",stopLoss:"Not established",stopLossDetail:"Wait for clearer structure.",invalidation:"No confirmed invalidation level",invalidationDetail:"The candle evidence is mixed."};
+  if(a.bull>=3&&a.bull>a.bear){
+   levels={takeProfit:fp(a.resistance),takeProfitDetail:"Nearby swing-high reference for a hypothetical bullish scenario.",stopLoss:fp(a.support-a.atr*.5),stopLossDetail:"Below recent swing support with a half-ATR buffer.",invalidation:"Completed candle close below "+fp(a.support),invalidationDetail:"Would weaken the bullish structure."};
+  }else if(a.bear>=3&&a.bear>a.bull){
+   levels={takeProfit:fp(a.support),takeProfitDetail:"Nearby swing-low reference for a hypothetical bearish scenario.",stopLoss:fp(a.resistance+a.atr*.5),stopLossDetail:"Above recent swing resistance with a half-ATR buffer.",invalidation:"Completed candle close above "+fp(a.resistance),invalidationDetail:"Would weaken the bearish structure."};
+  }
+  levels.summary="Website-only candle study for "+sym+" · "+tf+" using "+a.c.length+" completed candles. "+a.condition+". This mode does not visually interpret the uploaded screenshot; it analyses the selected market feed. Levels are hypothetical study references, not trade instructions.";
+  showScreenshotLevels(levels,"Website-only · image remains on device; analysis uses the site's selected market candles, not image recognition.");
+  $("chartScreenshotStatus").textContent="Website-only market study complete. The image was not uploaded.";
+ }catch(e){$("chartScreenshotStatus").textContent=e.message||"Website-only analysis unavailable.";}
 };
 $("analyzeChartScreenshotAdvanced").onclick=async()=>{
  const file=$("chartScreenshotFile").files&&$("chartScreenshotFile").files[0];if(!file)return;
