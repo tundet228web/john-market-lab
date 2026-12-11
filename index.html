@@ -1500,16 +1500,47 @@ function aggregateBybitFixedInterval(rows,durationMs){
  return [...groups.values()].sort((a,b)=>a.t-b.t);
 }
 async function loadBybitCandles(sym,tf,limit=1000){
- // Bybit has no native 8-hour or 3-day spot interval. Build those
- // chart bars from supported 4-hour and daily candles respectively.
- const sourceInterval=tf==="8h"?"240":bybitInterval(tf==="3d"?"1d":tf);
- const url="https://api.bybit.com/v5/market/kline?category=spot&symbol="+sym.toUpperCase()+"&interval="+sourceInterval+"&limit="+limit;
- const res=await fetch(url);if(!res.ok)throw Error("Bybit candle request failed: "+res.status);
- const data=await res.json();if(data.retCode!==0||!Array.isArray(data.result?.list)||!data.result.list.length)throw Error("Bybit returned no "+tf+" candles ("+(data.retMsg||"unknown response")+")");
- let bars=data.result.list.map(k=>({t:Number(k[0]),o:Number(k[1]),h:Number(k[2]),l:Number(k[3]),c:Number(k[4]),v:Number(k[5])||0,quoteVolume:Number(k[6])||0,takerBuyQuoteVolume:0})).sort((a,b)=>a.t-b.t);
- if(tf==="8h")bars=aggregateBybitFixedInterval(bars,8*60*60*1000);
- if(tf==="3d")bars=aggregateBybitFixedInterval(bars,3*24*60*60*1000);
- return bars;
+ let bybitError=null;
+ try{
+  // Bybit has no native 8-hour or 3-day spot interval; aggregate supported bars.
+  const sourceInterval=tf==="8h"?"240":bybitInterval(tf==="3d"?"1d":tf);
+  const url="https://api.bybit.com/v5/market/kline?category=spot&symbol="+sym.toUpperCase()+"&interval="+sourceInterval+"&limit="+limit;
+  const res=await fetch(url,{signal:AbortSignal.timeout(9000)});
+  if(!res.ok)throw Error("HTTP "+res.status);
+  const data=await res.json();
+  if(data.retCode!==0||!Array.isArray(data.result?.list)||!data.result.list.length)throw Error(data.retMsg||"No candle rows returned");
+  let bars=data.result.list.map(k=>({t:Number(k[0]),o:Number(k[1]),h:Number(k[2]),l:Number(k[3]),c:Number(k[4]),v:Number(k[5])||0,quoteVolume:Number(k[6])||0,takerBuyQuoteVolume:0})).sort((a,b)=>a.t-b.t);
+  if(tf==="8h")bars=aggregateBybitFixedInterval(bars,8*60*60*1000);
+  if(tf==="3d")bars=aggregateBybitFixedInterval(bars,3*24*60*60*1000);
+  if(!bars.length)throw Error("No completed Bybit candles");
+  bars.source="Bybit spot";
+  return bars;
+ }catch(error){bybitError=error;}
+ // Keep the chart usable when Bybit is unavailable by trying Binance's public
+ // candle endpoints. This is a candle-data fallback, not a combined flow feed.
+ const hosts=["https://api.binance.com","https://data-api.binance.vision"];
+ let binanceError=null;
+ for(const host of hosts){
+  try{
+   const url=new URL(host+"/api/v3/klines");
+   url.searchParams.set("symbol",sym.toUpperCase());
+   url.searchParams.set("interval",tf);
+   url.searchParams.set("limit",String(Math.min(1000,Math.max(1,limit))));
+   const res=await fetch(url,{signal:AbortSignal.timeout(9000)});
+   if(!res.ok)throw Error("HTTP "+res.status);
+   const raw=await res.json();
+   if(!Array.isArray(raw)||!raw.length)throw Error("No candle rows returned");
+   const now=Date.now();
+   const bars=raw.filter(k=>Number(k[6])<now).map(k=>({
+    t:Number(k[0]),o:Number(k[1]),h:Number(k[2]),l:Number(k[3]),c:Number(k[4]),
+    v:Number(k[5])||0,quoteVolume:Number(k[7])||0,takerBuyQuoteVolume:Number(k[10])||0
+   }));
+   if(!bars.length)throw Error("No completed candles returned");
+   bars.source="Binance public candle fallback";
+   return bars;
+  }catch(error){binanceError=error;}
+ }
+ throw Error("Bybit unavailable ("+(bybitError?.message||"unknown error")+") and Binance fallback unavailable ("+(binanceError?.message||"unknown error")+")");
 }
 function connect(sym,interval){
  if(bybitChartRefreshTimer){clearInterval(bybitChartRefreshTimer);bybitChartRefreshTimer=null;}
@@ -1618,9 +1649,9 @@ async function load(){
   if(loadId!==loadSequence)return;
   state.candles=rows;
   calculateHistoricalBaseline();renderHistoricalBaseline();
-  markFeed("candles","online","Bybit historical snapshot loaded: "+rows.length+" candles for "+interval+".");
+  markFeed("candles","online",(rows.source||"Market")+" historical snapshot loaded: "+rows.length+" candles for "+interval+".");
   state.price=state.candles.at(-1).c;state.livePrice=state.price;
-  $("price").textContent=fmt(state.price);$("change").textContent="Bybit spot · loaded "+rows.length+" candles · "+interval;
+  $("price").textContent=fmt(state.price);$("change").textContent=(rows.source||"Market data")+" · loaded "+rows.length+" candles · "+interval;
   updateChartPageInfo();setStatus(true,"Bybit chart loaded · live collectors starting");draw();evaluate();
   connect(sym,interval);connectBackground(sym);refreshBackgroundTimeframeStates(true);loadGlobalSnapshots();
   const ps=$("predictionPageStatus");if(ps)ps.textContent="Loaded "+rows.length+" candles for "+interval+". Initial scenario generated when sufficient completed candles are available.";
@@ -1631,7 +1662,7 @@ async function load(){
    .catch(depthErr=>{if(loadId!==loadSequence)return;$("depthstatus").textContent="Order data is unavailable · trying again";log("Initial depth snapshot failed: "+depthErr.message);});
  }catch(e){
   if(loadId!==loadSequence)return;
-  markFeed("candles","offline","Bybit historical candle request failed: "+e.message);setStatus(false,"Bybit chart connection issue — "+e.message);log("Could not load candles: "+e.message);
+  markFeed("candles","offline","Bybit historical candle request failed: "+e.message);setStatus(false,"Market chart connection issue — "+e.message);log("Could not load candles: "+e.message);
  }
 }
 $("symbol").onchange=load;$("interval").onchange=()=>{if($("predictionInterval"))$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value;load();refreshForwardScenario();};$("refresh").onclick=load;
