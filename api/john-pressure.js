@@ -52,7 +52,8 @@ function analyse(rows,tf,currentPrice){
  const historicalHigh=Math.max(...highs),historicalLow=Math.min(...lows);
  const range=Math.max(last.close*.0005,(historicalHigh-historicalLow)*.015);
  const recentRange=Math.max(last.close*.00035,(recentHigh-recentLow)*.04);
- const buyerShare=short.buyerShare??long.buyerShare;\n const flow={buyCandles:short.buyCandles,sellCandles:short.sellCandles,flatCandles:short.flatCandles,buyAmount:short.buyAmount,sellAmount:short.sellAmount,amountDifference:short.amountDifference,amountSource:short.amountSource,candles:short.flowCandles,buyShare:short.buyAmount+short.sellAmount>0?short.buyAmount/(short.buyAmount+short.sellAmount):null};
+ const buyerShare=short.buyerShare??long.buyerShare;
+ const flow={buyCandles:short.buyCandles,sellCandles:short.sellCandles,flatCandles:short.flatCandles,buyAmount:short.buyAmount,sellAmount:short.sellAmount,amountDifference:short.amountDifference,amountSource:short.amountSource,candles:short.flowCandles,buyShare:short.buyAmount+short.sellAmount>0?short.buyAmount/(short.buyAmount+short.sellAmount):null};
  const scanPrice=Number.isFinite(Number(currentPrice))&&Number(currentPrice)>0?Number(currentPrice):last.close;
  const orderBlockBattle=findOrderBlockBattle(rows,scanPrice,short.score,tf);
  return {timeframe:tf,flow,score:long.score,recentScore:short.score,side:long.score>.12?"buyers":long.score<-.12?"sellers":"balanced",recentSide:short.score>.10?"buyers":short.score<-.10?"sellers":"balanced",price:last.close,closeTime:last.closeTime,volumeMultiple:short.medianVolume>0?short.lastVolume/short.medianVolume:null,buyerShare,source:rows.source||null,
@@ -94,7 +95,9 @@ function combine(results,symbol,currentPrice){
  const sorted=valid.slice().sort((a,b)=>Math.abs(b.recentScore)-Math.abs(a.recentScore));
  const agreeing=side==="buyers"?(isFresh?recentBuyers:buyers):(side==="sellers"?(isFresh?recentSellers:sellers):[]);
  const strength=Math.round(Math.abs(isFresh?recentOverall:overall)*100);
- const focus=valid.find(x=>x.timeframe==="15m")||valid[0];\n const flow=focus?.flow||null;\n const alert=side!=="balanced"?{
+ const focus=valid.find(x=>x.timeframe==="15m")||valid[0];
+ const flow=focus?.flow||null;
+ const alert=side!=="balanced"?{
   id:symbol+"|"+side+"|"+(isFresh?"fresh":"established")+"|"+Math.floor(Date.now()/120000),
   symbol,direction:side==="buyers"?"buy_pressure":"sell_pressure",side,price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
   pressureAge:isFresh?"Fresh pressure move":"Established pressure zone",
