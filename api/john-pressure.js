@@ -145,13 +145,16 @@ function combine(results,symbol,currentPrice){
  const decisiveBlock=["buyers_defending","sellers_overpowering","sellers_defending","buyers_overpowering"].includes(blockReading);
  const blockAlert=side==="balanced"&&decisiveBlock&&blockRows.length>=2&&Number(blockCounts[blockReading])>=2;
  const blockSide=["buyers_defending","buyers_overpowering"].includes(blockReading)?"buyers":"sellers";
- const alertSide=side!=="balanced"?side:(blockAlert?blockSide:"balanced");
+ // Early watch is labelled separately from confirmed multi-timeframe dominance.
+ const earlySide=recentBuyers.length>=6&&recentOverall>=.08?"buyers":recentSellers.length>=6&&recentOverall<=-.08?"sellers":buyers.length>=6&&overall>=.10?"buyers":sellers.length>=6&&overall<=-.10?"sellers":"balanced";
+ const earlyWatch=side==="balanced"&&!blockAlert&&earlySide!=="balanced";
+ const alertSide=side!=="balanced"?side:(blockAlert?blockSide:(earlyWatch?earlySide:"balanced"));
  const alert=alertSide!=="balanced"?{
-  id:symbol+"|"+alertSide+"|"+(isFresh?"fresh":"established")+"|"+(blockAlert?"block-"+blockReading:"dominance")+"|"+Math.floor(Date.now()/120000),
-  symbol,direction:alertSide==="buyers"?"buy_pressure":"sell_pressure",side:alertSide,marketDominance:side,alertReason:blockAlert?"order_block_battle":"multi_timeframe_dominance",price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
-  pressureAge:blockAlert?"Order-block battle update":(isFresh?"Fresh pressure move":"Established pressure zone"),
-  zoneType:side==="buyers"?(isFresh?"Recent buying-pressure area":"Established buying accumulation region"):(isFresh?"Recent selling-pressure area":"Established selling accumulation region"),
-  strength:blockAlert?Math.round(blockRows.filter(x=>x.orderBlockBattle.reading===blockReading).length/Math.max(1,valid.length)*100):Math.round(Math.abs(isFresh?recentOverall:overall)*100),overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
+  id:symbol+"|"+alertSide+"|"+(earlyWatch?"early-watch":(isFresh?"fresh":"established"))+"|"+(blockAlert?"block-"+blockReading:"pressure")+"|"+Math.floor(Date.now()/120000),
+  symbol,direction:alertSide==="buyers"?"buy_pressure":"sell_pressure",side:alertSide,marketDominance:side,alertReason:blockAlert?"order_block_battle":(earlyWatch?"early_pressure_watch":"multi_timeframe_dominance"),price,zone,support,resistance,nextDirection,nextArea,currentBlockBattle,flow,
+  pressureAge:blockAlert?"Order-block battle update":(earlyWatch?"Early multi-timeframe pressure watch":(isFresh?"Fresh pressure move":"Established pressure zone")),
+  zoneType:side==="buyers"?(isFresh?"Recent buying-pressure area":"Established buying accumulation region"):(side==="sellers"?(isFresh?"Recent selling-pressure area":"Established selling accumulation region"):"Early estimated pressure region"),
+  strength:blockAlert?Math.round(blockRows.filter(x=>x.orderBlockBattle.reading===blockReading).length/Math.max(1,valid.length)*100):Math.round(Math.abs(earlyWatch?recentOverall:(isFresh?recentOverall:overall))*100),overallScore:isFresh?recentOverall:overall,recentScore:recentOverall,longerTermScore:overall,
   agreeingTimeframes:blockAlert?blockRows.filter(x=>x.orderBlockBattle.reading===blockReading).map(x=>x.timeframe):agreeing.map(x=>x.timeframe),buyerTimeframes:buyers.map(x=>x.timeframe),sellerTimeframes:sellers.map(x=>x.timeframe),
   recentBuyerTimeframes:recentBuyers.map(x=>x.timeframe),recentSellerTimeframes:recentSellers.map(x=>x.timeframe),
   timeframeCount:valid.length,buyerCount:buyers.length,sellerCount:sellers.length,recentBuyerCount:recentBuyers.length,recentSellerCount:recentSellers.length,
