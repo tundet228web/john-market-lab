@@ -874,7 +874,7 @@ function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTime
 function startSeedSampleStream(){stopSeedSampleStream();renderSeedSamples();generateSeedSample();seedStreamTimer=setInterval(generateSeedSample,10000);seedCountdownTimer=setInterval(()=>{$("seedCountdown").textContent=String(Math.max(0,Math.ceil((seedNextAt-Date.now())/1000)));},250);}
 $("seedGenerateNow").addEventListener("click",generateSeedSample);
 $("seedClearHistory").addEventListener("click",()=>{if(confirm("Clear all locally recorded seed phrase samples from this browser?")){saveSeedSamples([]);renderSeedSamples();}});
-\nlet forwardScenarioRequest=0;
+let forwardScenarioRequest=0;
 async function refreshForwardScenario(){
  const request=++forwardScenarioRequest;
  const symbol=$("symbol").value,tf=$("predictionInterval").value;
