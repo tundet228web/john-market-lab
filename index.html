@@ -188,9 +188,25 @@ main#dashboardPage{margin-left:238px}
 #screenshotAnalyzerPage .decision{margin-top:14px}
 #screenshotAnalyzerPage input[type=file]{padding:12px;border:1px dashed #46617e;border-radius:10px;background:#0b1728}
 @media(max-width:850px){#screenshotAnalyzerPage{margin:12px!important;padding:0 12px 25px!important}}
+
+/* Seed phrase study page: deliberately non-importable samples only */
+#seedPhrasePage{margin:22px 22px 30px 260px!important;max-width:none!important}
+.seed-phrase-display{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+.seed-word{padding:11px 12px;border:1px solid #2b4563;border-radius:10px;background:#0a1728;color:#eaf2ff;font:600 13px ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}
+.seed-word small{display:inline-block;width:22px;color:#8da0bb;font-size:10px}
+.seed-history{display:grid;gap:9px;margin-top:12px;max-height:520px;overflow:auto}
+.seed-history-card{padding:13px;border:1px solid #2b405d;border-radius:12px;background:#0b1728}
+.seed-history-card header{position:static;margin:0;padding:0;background:none;border:0;box-shadow:none;display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#9aabc3}
+.seed-history-words{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:9px}
+.seed-history-words span{font:11px ui-monospace,monospace;color:#d9e7f8;overflow-wrap:anywhere}
+.seed-warning{padding:12px 14px;border-left:3px solid #e7b85f;border-radius:8px;background:#201d17;color:#e2d1a9;font-size:12px;line-height:1.6}
+:root[data-theme="light"] .seed-word,:root[data-theme="light"] .seed-history-card{background:#f7faff;border-color:#dce5f0;color:#20334d}
+:root[data-theme="light"] .seed-history-words span{color:#334b69}
+:root[data-theme="light"] .seed-warning{background:#fff8e8;color:#795b20;border-left-color:#d6a33e}
+@media(max-width:850px){#seedPhrasePage{margin:12px!important;padding:0 12px 25px!important}.seed-phrase-display{grid-template-columns:repeat(2,minmax(0,1fr))}.seed-history-words{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style></head>
 <body>
-<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="pressureAlertsTab" type="button"><span>⚡</span> Market Pressure Alerts <span id="pressureAlertCount" class="pressure-alert-count">0</span></button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><button id="screenshotAnalyzerTab" type="button"><span>▧</span> Chart Screenshot Analyzer</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+<aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="pressureAlertsTab" type="button"><span>⚡</span> Market Pressure Alerts <span id="pressureAlertCount" class="pressure-alert-count">0</span></button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><button id="screenshotAnalyzerTab" type="button"><span>▧</span> Chart Screenshot Analyzer</button><button id="seedPhraseTab" type="button"><span>◇</span> Seed Phrase Samples</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <button id="pressureToast" class="pressure-toast" type="button" aria-label="View market pressure alert"><span class="toast-dot"></span><span class="toast-copy"><strong id="pressureToastTitle">Market pressure detected</strong><small id="pressureToastText">Tap to view the pressure region</small></span><span class="toast-open">VIEW ›</span></button>
 <div id="pressureAlertPopup" class="pressure-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pressurePopupTitle">
  <div class="pressure-dialog"><button id="pressurePopupClose" class="pressure-close" type="button" aria-label="Close">×</button><div class="pressure-kicker">MARKET PRESSURE DETECTED</div><h2 id="pressurePopupTitle">Heavy buying pressure</h2><div id="pressurePopupDetails"></div><p class="pressure-note">Calculated from completed candle data. This is an observation, not a buy or sell instruction.</p><div class="pressure-actions"><button id="pressurePopupHistory" type="button">View saved alerts</button><button id="pressurePopupDismiss" type="button">Close</button></div></div>
@@ -388,6 +404,22 @@ main#dashboardPage{margin-left:238px}
  </section>
 </div>
 
+<div id="seedPhrasePage" style="display:none">
+ <section class="panel">
+  <div class="chart-page-title">Seed Phrase Sample Lab</div>
+  <p class="muted" style="margin:8px 0 14px">A local-only educational stream of 12-word recovery-phrase-shaped samples. A new sample is recorded every 10 seconds while this page is open.</p>
+  <div class="seed-warning"><strong>DEMO ONLY — NOT A WALLET RECOVERY PHRASE.</strong> Every sample ends with the word “sample”, which is deliberately not in the BIP-39 word list. These records cannot restore or access a wallet. Never enter a real recovery phrase here or use samples to protect funds.</div>
+  <div class="decision" style="margin-top:14px">
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST SAMPLE</span><h2 style="margin:10px 0 0">Next sample in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><button id="seedGenerateNow" type="button">Generate sample now</button></div></div>
+   <div class="seed-phrase-display" id="seedCurrentWords" aria-live="polite"></div>
+   <div class="muted" id="seedCurrentTime">Waiting for first sample…</div>
+  </div>
+  <div class="decision" style="margin-top:14px">
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Recorded sample history</h2><p class="muted" style="margin:5px 0 0">Saved only in this browser on this device. Up to 300 recent samples are kept.</p></div><div class="toolbar" style="margin:0"><span class="pill" id="seedRecordCount">0 records</span><button id="seedClearHistory" class="danger-button" type="button">Clear history</button></div></div>
+   <div id="seedHistory" class="seed-history">No samples recorded yet.</div>
+  </div>
+ </section>
+</div>
 <div id="chartPage" aria-label="Expanded chart page">
  <div class="chart-page-head">
   <div><div class="chart-page-title">Market chart</div><div class="muted" id="chartPageMarket">Loading market…</div></div>
@@ -794,23 +826,55 @@ function renderPressureAlerts(){const host=$("pressureAlertsList");if(!host)retu
 function closePressurePopup(){$("pressureAlertPopup").style.display="none";$("pressureToast").classList.remove("show");}
 function closePressureHistory(){$("pressureAlertsPanel").style.display="none";$("pressureAlertsTab").classList.remove("active");}
 function showPage(page){
- const predictions=page==="predictions",sources=page==="sources",details=page==="details",analyzer=page==="analyzer";
- $("dashboardPage").style.display=predictions||sources||details||analyzer?"none":"grid";
+ const predictions=page==="predictions",sources=page==="sources",details=page==="details",analyzer=page==="analyzer",seedLab=page==="seed";
+ $("dashboardPage").style.display=predictions||sources||details||analyzer||seedLab?"none":"grid";
  $("predictionPage").style.display=predictions?"block":"none";
  $("dataSourcesPage").style.display=sources?"block":"none";
  $("johnDetailsPage").style.display=details?"block":"none";
  $("screenshotAnalyzerPage").style.display=analyzer?"block":"none";
- $("dashboardTab").classList.toggle("active",!predictions&&!sources&&!details&&!analyzer);
+ $("seedPhrasePage").style.display=seedLab?"block":"none";
+ $("dashboardTab").classList.toggle("active",!predictions&&!sources&&!details&&!analyzer&&!seedLab);
  $("predictionsTab").classList.toggle("active",predictions);
  $("dataSourcesTab").classList.toggle("active",sources);
  $("johnDetailsTab").classList.toggle("active",details);
  $("screenshotAnalyzerTab").classList.toggle("active",analyzer);
+ $("seedPhraseTab").classList.toggle("active",seedLab);
  document.body.classList.remove("sidebar-open");
+ if(seedLab)startSeedSampleStream();else stopSeedSampleStream();
  if(predictions){renderPrediction(selectedPrediction||predictionHistory.at(-1));refreshForwardScenario();}
  if(sources){renderDataSources();loadGlobalSnapshots();}
  if(details)syncDashboardSummary();
 }
-let forwardScenarioRequest=0;
+
+/* Non-importable BIP39-shaped sample stream. The final marker is intentionally
+   outside the BIP39 vocabulary so no displayed phrase can be a wallet phrase. */
+const SEED_SAMPLE_KEY="johnMarketLab:seed-samples:v1";
+const SEED_SAMPLE_WORDS=("abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid acoustic acquire across act action actor actress actual adapt add addict address adjust admit adult advice aerobic affair afford afraid again age agent agree ahead aim air airport aisle alarm album alert alien alley allow almost alone alpha already also alter always amateur amazing among amount amused analyst anchor ancient anger angle angry animal ankle announce annual another answer antenna antique anxiety any apart apology appear apple approve april arch arctic area arena argue arm armed armor army around arrange arrest arrow art artist artwork ask aspect assault asset assist assume asthma athlete atom attack attend attitude auction audit august aunt author auto autumn average avocado awake aware away awesome awful awkward axis baby bachelor bacon badge bag balance balcony ball bamboo banana banner bar barely bargain barrel base basic basket battle beach bean beauty become beef before begin behave behind believe below belt bench benefit best betray better between beyond bicycle bid bike bind biology bird birth bitter black blade blame blanket blast bleak bless blind blood blossom blouse blue blur blush board boat body boil bone bonus book boost border boring borrow boss bottom bounce box boy bracket brain brand brass brave bread breeze brick bridge brief bright bring brisk broccoli broken bronze broom brother brown brush bubble buddy budget buffalo build bulb bulk bundle bunker burden burger burst bus business busy butter buyer buzz cable cactus cage cake calculate call calm camera camp canal cancel candy canoe canvas canyon capable capital captain car carbon card cargo carpet carry cart case cash castle casual cat catalog catch category cattle caught cause caution cave ceiling celery cement census century cereal certain chair chalk champion change chaos chapter charge chase chat cheap check cheese chef cherry chest chicken chief child chimney choice choose chronic chuckle chunk churn cigar cinnamon circle citizen city civil claim clap clarify claw clay clean clerk clever click client cliff climb clinic clip clock clog close cloth cloud clown club clue coach coast coconut code coffee coil coin collect color column combine come comfort comic common company concert conduct confirm connect consider control convince cook cool copper copy coral core corn correct cost cotton couch country couple course cousin cover coyote crack cradle craft cram crane crash crater crawl crazy cream credit creek crew cricket crime crisp critic crop cross crouch crowd crucial cruel cruise crumble crunch crush cry crystal cube culture cup cupboard curious current curtain curve cushion custom cute cycle").split(" ");
+let seedStreamTimer=null,seedCountdownTimer=null,seedNextAt=0;
+function loadSeedSamples(){try{const rows=JSON.parse(localStorage.getItem(SEED_SAMPLE_KEY)||"[]");return Array.isArray(rows)?rows.slice(0,300):[];}catch(e){return [];}}
+function saveSeedSamples(rows){try{localStorage.setItem(SEED_SAMPLE_KEY,JSON.stringify(rows.slice(0,300)));}catch(e){$("seedCurrentTime").textContent="Browser storage is unavailable; this sample may not persist.";}}
+function makeSeedSample(){
+ const random=new Uint32Array(11);crypto.getRandomValues(random);
+ const words=Array.from(random,n=>SEED_SAMPLE_WORDS[n%SEED_SAMPLE_WORDS.length]);
+ words.push("sample");
+ return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
+}
+function renderSeedSamples(){
+ const rows=loadSeedSamples(),latest=rows[0],current=$("seedCurrentWords"),history=$("seedHistory");
+ $("seedRecordCount").textContent=rows.length+" records";
+ current.replaceChildren();
+ if(latest){latest.words.forEach((word,i)=>{const el=document.createElement("div");el.className="seed-word";const n=document.createElement("small");n.textContent=String(i+1).padStart(2,"0");el.append(n,document.createTextNode(word));current.append(el);});$("seedCurrentTime").textContent="Recorded "+new Date(latest.createdAt).toLocaleString()+" · local browser sample";}
+ else{$("seedCurrentTime").textContent="Waiting for first sample…";}
+ history.replaceChildren();
+ if(!rows.length){history.textContent="No samples recorded yet.";return;}
+ rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent="12-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.forEach((word,i)=>{const item=document.createElement("span");item.textContent=String(i+1).padStart(2,"0")+" · "+word;words.append(item);});card.append(head,words);history.append(card);});
+}
+function generateSeedSample(){const rows=loadSeedSamples();rows.unshift(makeSeedSample());saveSeedSamples(rows);renderSeedSamples();seedNextAt=Date.now()+10000;}
+function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTimer);seedStreamTimer=null;}if(seedCountdownTimer){clearInterval(seedCountdownTimer);seedCountdownTimer=null;}}
+function startSeedSampleStream(){stopSeedSampleStream();renderSeedSamples();generateSeedSample();seedStreamTimer=setInterval(generateSeedSample,10000);seedCountdownTimer=setInterval(()=>{$("seedCountdown").textContent=String(Math.max(0,Math.ceil((seedNextAt-Date.now())/1000)));},250);}
+$("seedGenerateNow").addEventListener("click",generateSeedSample);
+$("seedClearHistory").addEventListener("click",()=>{if(confirm("Clear all locally recorded seed phrase samples from this browser?")){saveSeedSamples([]);renderSeedSamples();}});
+\nlet forwardScenarioRequest=0;
 async function refreshForwardScenario(){
  const request=++forwardScenarioRequest;
  const symbol=$("symbol").value,tf=$("predictionInterval").value;
@@ -2244,5 +2308,5 @@ window.addEventListener("resize",draw);
 $("showprediction").onclick=()=>{if(selectedPrediction){showPage("dashboard");draw();$("chart").scrollIntoView({behavior:"smooth",block:"center"});}};
 restoreState();loadPredictionHistory();loadPressureAlerts();load();
  $("sidebarToggle").onclick=()=>document.body.classList.toggle("sidebar-open");$("sidebarBackdrop").onclick=()=>document.body.classList.remove("sidebar-open");
- const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("screenshotAnalyzerTab").onclick=()=>showPage("analyzer");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("pressureAlertsTab").onclick=showPressureAlerts;$("pressureToast").onclick=()=>{$("pressureToast").classList.remove("show");$("pressureAlertPopup").style.display="flex";};$("pressurePopupClose").onclick=closePressurePopup;$("pressurePopupDismiss").onclick=closePressurePopup;$("pressurePopupHistory").onclick=()=>{closePressurePopup();showPressureAlerts();};$("pressureHistoryClose").onclick=closePressureHistory;$("pressureHistoryDone").onclick=closePressureHistory;$("refreshPressureNow").onclick=refreshPressureMonitor;$("clearPressureAlerts").onclick=()=>{if(confirm("Clear all saved pressure alerts from this browser?")){pressureAlerts=[];savePressureAlerts();renderPressureAlerts();}};$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{refreshForwardScenario();refreshPressureMonitor();}); $("generatePredictionNow").onclick=requestManualPrediction;refreshForwardScenario();refreshPressureMonitor();setInterval(()=>{refreshPressureMonitor();},60000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
+ const deleteAllButton=$("deleteAllPredictions");if(deleteAllButton)deleteAllButton.addEventListener("click",deleteAllPredictions);$("dashboardTab").onclick=()=>showPage("dashboard");$("johnDetailsTab").onclick=()=>showPage("details");$("dataSourcesTab").onclick=()=>showPage("sources");$("screenshotAnalyzerTab").onclick=()=>showPage("analyzer");$("seedPhraseTab").onclick=()=>showPage("seed");$("refreshSources").onclick=()=>{loadGlobalSnapshots();renderDataSources();};$("predictionsTab").onclick=()=>showPage("predictions");$("pressureAlertsTab").onclick=showPressureAlerts;$("pressureToast").onclick=()=>{$("pressureToast").classList.remove("show");$("pressureAlertPopup").style.display="flex";};$("pressurePopupClose").onclick=closePressurePopup;$("pressurePopupDismiss").onclick=closePressurePopup;$("pressurePopupHistory").onclick=()=>{closePressurePopup();showPressureAlerts();};$("pressureHistoryClose").onclick=closePressureHistory;$("pressureHistoryDone").onclick=closePressureHistory;$("refreshPressureNow").onclick=refreshPressureMonitor;$("clearPressureAlerts").onclick=()=>{if(confirm("Clear all saved pressure alerts from this browser?")){pressureAlerts=[];savePressureAlerts();renderPressureAlerts();}};$("predictionInterval").value=$("interval").value==="1s"?"1m":$("interval").value; $("predictionInterval").onchange=()=>{$("interval").value=$("predictionInterval").value;load();refreshForwardScenario();}; $("symbol").addEventListener("change",()=>{refreshForwardScenario();refreshPressureMonitor();}); $("generatePredictionNow").onclick=requestManualPrediction;refreshForwardScenario();refreshPressureMonitor();setInterval(()=>{refreshPressureMonitor();},60000);showPage("dashboard");state.marketKey=$("symbol").value.toLowerCase()+"|"+$("interval").value;saveState();renderPrediction(selectedPrediction);setInterval(evaluate,4000);setInterval(()=>{syncDashboardSummary();if($("dataSourcesPage").style.display!=="none")loadGlobalSnapshots();},120000);setInterval(async()=>{try{await loadCexSnapshots();evaluate();}catch(e){console.warn("Live order-book refresh failed",e);}},15000);setInterval(syncDashboardSummary,4000);setInterval(renderAllTimeframePost100,1000);window.addEventListener("beforeunload",saveState);setInterval(saveState,10000);setInterval(renderDataSources,15000);
 </script></body></html>
