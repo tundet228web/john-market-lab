@@ -407,10 +407,10 @@ main#dashboardPage{margin-left:238px}
 <div id="seedPhrasePage" style="display:none">
  <section class="panel">
   <div class="chart-page-title">Seed Phrase Sample Lab</div>
-  <p class="muted" style="margin:8px 0 14px">A local-only educational stream of 12-word recovery-phrase-shaped samples. A new sample is recorded every 10 seconds while this page is open.</p>
+  <p class="muted" style="margin:8px 0 14px">A local-only educational stream of 12- or 24-word demo samples. A new sample is recorded every 10 seconds while this page is open.</p>
   <div class="seed-warning"><strong>DEMO ONLY — NOT A WALLET RECOVERY PHRASE.</strong> Every sample ends with the word “sample”, which is deliberately not in the BIP-39 word list. These records cannot restore or access a wallet. Never enter a real recovery phrase here or use samples to protect funds.</div>
   <div class="decision" style="margin-top:14px">
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST SAMPLE</span><h2 style="margin:10px 0 0">Next sample in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><button id="seedGenerateNow" type="button">Generate sample now</button></div></div>
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST SAMPLE</span><h2 style="margin:10px 0 0">Next sample in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><label for="seedWordCount" class="muted">Sample length</label><select id="seedWordCount"><option value="12">12 words</option><option value="24">24 words</option></select><button id="seedGenerateNow" type="button">Generate sample now</button></div></div>
    <div class="seed-phrase-display" id="seedCurrentWords" aria-live="polite"></div>
     <div class="toolbar" style="margin-top:12px"><button id="seedCopyCurrent" type="button">Copy sample phrase</button><span class="muted" id="seedCopyStatus" aria-live="polite">Copies this demo sample only.</span></div>
    <div class="muted" id="seedCurrentTime">Waiting for first sample…</div>
@@ -855,7 +855,8 @@ let seedStreamTimer=null,seedCountdownTimer=null,seedNextAt=0;
 function loadSeedSamples(){try{const rows=JSON.parse(localStorage.getItem(SEED_SAMPLE_KEY)||"[]");return Array.isArray(rows)?rows.slice(0,300):[];}catch(e){return [];}}
 function saveSeedSamples(rows){try{localStorage.setItem(SEED_SAMPLE_KEY,JSON.stringify(rows.slice(0,300)));}catch(e){$("seedCurrentTime").textContent="Browser storage is unavailable; this sample may not persist.";}}
 function makeSeedSample(){
- const random=new Uint32Array(11);crypto.getRandomValues(random);
+ const count=Number($( "seedWordCount" ).value)===24?24:12;
+ const random=new Uint32Array(count-1);crypto.getRandomValues(random);
  const words=Array.from(random,n=>SEED_SAMPLE_WORDS[n%SEED_SAMPLE_WORDS.length]);
  words.push("sample");
  return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
@@ -868,7 +869,7 @@ function renderSeedSamples(){
  else{$("seedCurrentTime").textContent="Waiting for first sample…";}
  history.replaceChildren();
  if(!rows.length){history.textContent="No samples recorded yet.";return;}
- rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent="12-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.forEach((word,i)=>{const item=document.createElement("span");item.textContent=String(i+1).padStart(2,"0")+" · "+word;words.append(item);});card.append(head,words);history.append(card);});
+ rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent=row.words.length+"-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.forEach((word,i)=>{const item=document.createElement("span");item.textContent=String(i+1).padStart(2,"0")+" · "+word;words.append(item);});card.append(head,words);history.append(card);});
 }
 function generateSeedSample(){const rows=loadSeedSamples();rows.unshift(makeSeedSample());saveSeedSamples(rows);renderSeedSamples();seedNextAt=Date.now()+10000;}
 function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTimer);seedStreamTimer=null;}if(seedCountdownTimer){clearInterval(seedCountdownTimer);seedCountdownTimer=null;}}
