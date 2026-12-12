@@ -412,6 +412,7 @@ main#dashboardPage{margin-left:238px}
   <div class="decision" style="margin-top:14px">
    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST SAMPLE</span><h2 style="margin:10px 0 0">Next sample in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><button id="seedGenerateNow" type="button">Generate sample now</button></div></div>
    <div class="seed-phrase-display" id="seedCurrentWords" aria-live="polite"></div>
+    <div class="toolbar" style="margin-top:12px"><button id="seedCopyCurrent" type="button">Copy sample phrase</button><span class="muted" id="seedCopyStatus" aria-live="polite">Copies this demo sample only.</span></div>
    <div class="muted" id="seedCurrentTime">Waiting for first sample…</div>
   </div>
   <div class="decision" style="margin-top:14px">
@@ -873,6 +874,20 @@ function generateSeedSample(){const rows=loadSeedSamples();rows.unshift(makeSeed
 function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTimer);seedStreamTimer=null;}if(seedCountdownTimer){clearInterval(seedCountdownTimer);seedCountdownTimer=null;}}
 function startSeedSampleStream(){stopSeedSampleStream();renderSeedSamples();generateSeedSample();seedStreamTimer=setInterval(generateSeedSample,10000);seedCountdownTimer=setInterval(()=>{$("seedCountdown").textContent=String(Math.max(0,Math.ceil((seedNextAt-Date.now())/1000)));},250);}
 $("seedGenerateNow").addEventListener("click",generateSeedSample);
+$("seedCopyCurrent").addEventListener("click",async()=>{
+ const latest=loadSeedSamples()[0];
+ const status=$("seedCopyStatus");
+ if(!latest){status.textContent="Generate a sample first.";return;}
+ const phrase=latest.words.join(" ");
+ try{
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(phrase);}
+  else{
+   const area=document.createElement("textarea");area.value=phrase;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();
+   const copied=document.execCommand("copy");area.remove();if(!copied)throw new Error("Copy unavailable");
+  }
+  status.textContent="Demo sample copied. It is not a real wallet recovery phrase.";
+ }catch(e){status.textContent="Copy failed. Please select and copy the words manually.";}
+});
 $("seedClearHistory").addEventListener("click",()=>{if(confirm("Clear all locally recorded seed phrase samples from this browser?")){saveSeedSamples([]);renderSeedSamples();}});
 let forwardScenarioRequest=0;
 async function refreshForwardScenario(){
