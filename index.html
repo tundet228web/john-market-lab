@@ -408,10 +408,10 @@ main#dashboardPage{margin-left:238px}
 <div id="seedPhrasePage" style="display:none">
  <section class="panel">
   <div class="chart-page-title">Seed Phrase Sample Lab</div>
-  <p class="muted" style="margin:8px 0 14px">A local-only vocabulary collection using words from the BIP-39 English list. Each collection contains 10 shuffled vocabulary cards—not a phrase or wallet credential. A new collection appears every 10 seconds while this page is open.</p>
+  <p class="muted" style="margin:8px 0 14px">A local-only vocabulary collection using words from the BIP-39 English list. Each collection contains 12 or 24 shuffled vocabulary cards—not a phrase or wallet credential. A new collection appears every 10 seconds while this page is open.</p>
   <div class="seed-warning"><strong>VOCABULARY PRACTICE ONLY.</strong> These are shuffled word cards, not an ordered recovery phrase and cannot restore or access a wallet. Never enter a real recovery phrase here.</div>
   <div class="decision" style="margin-top:14px">
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST VOCABULARY SET</span><h2 style="margin:10px 0 0">Next set in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><button id="seedGenerateNow" type="button">Generate set now</button></div></div>
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST VOCABULARY SET</span><h2 style="margin:10px 0 0">Next set in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><label for="seedSampleLength" class="muted">Set size</label><select id="seedSampleLength" aria-label="Vocabulary sample size"><option value="12">12 words</option><option value="24">24 words</option></select><button id="seedCopyAll" type="button">Copy all words</button><button id="seedGenerateNow" type="button">Generate set now</button></div></div>
    <div class="seed-phrase-display" id="seedCurrentWords" aria-live="polite"></div>
     
    <div class="muted" id="seedCurrentTime">Waiting for first sample…</div>
@@ -860,8 +860,8 @@ function makeSeedSample(){
  const pool=SEED_SAMPLE_WORDS.slice();
  const random=new Uint32Array(pool.length);crypto.getRandomValues(random);
  for(let i=pool.length-1;i>0;i--){const j=random[i]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
- // Ten shuffled vocabulary cards are intentionally not an ordered recovery phrase.
- return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words:pool.slice(0,10)};
+ // 12 or 24 shuffled vocabulary cards are intentionally not an ordered recovery phrase.
+ return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words:pool.slice(0,Math.max(12,Math.min(24,Number($("seedSampleLength")?.value)||12)))};
 }
 
 function renderSeedSamples(){
@@ -872,12 +872,14 @@ function renderSeedSamples(){
  else{$("seedCurrentTime").textContent="Waiting for first sample…";}
  history.replaceChildren();
  if(!rows.length){if(!history.textContent.startsWith("Saved records could not be read"))history.textContent="No saved records found in this browser yet. A new educational sample will be added automatically.";return;}
- rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent=row.words.length+"-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.slice(0,10).forEach(word=>{const item=document.createElement("span");item.className="seed-history-word";const value=document.createElement("span");value.textContent=word;const copy=document.createElement("button");copy.type="button";copy.className="seed-copy-word";copy.textContent="Copy";copy.setAttribute("aria-label","Copy vocabulary word "+word);copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(word);copy.textContent="Copied";setTimeout(()=>copy.textContent="Copy",1200);}catch(e){copy.textContent="Unavailable";setTimeout(()=>copy.textContent="Copy",1200);}});item.append(value,copy);words.append(item);});card.append(head,words);history.append(card);});
+ rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent=row.words.length+"-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.forEach(word=>{const item=document.createElement("span");item.className="seed-history-word";const value=document.createElement("span");value.textContent=word;const copy=document.createElement("button");copy.type="button";copy.className="seed-copy-word";copy.textContent="Copy";copy.setAttribute("aria-label","Copy vocabulary word "+word);copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(word);copy.textContent="Copied";setTimeout(()=>copy.textContent="Copy",1200);}catch(e){copy.textContent="Unavailable";setTimeout(()=>copy.textContent="Copy",1200);}});item.append(value,copy);words.append(item);});card.append(head,words);history.append(card);});
 }
 function generateSeedSample(){const rows=loadSeedSamples();rows.unshift(makeSeedSample());saveSeedSamples(rows);renderSeedSamples();seedNextAt=Date.now()+10000;}
 function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTimer);seedStreamTimer=null;}if(seedCountdownTimer){clearInterval(seedCountdownTimer);seedCountdownTimer=null;}}
 function startSeedSampleStream(){stopSeedSampleStream();renderSeedSamples();generateSeedSample();seedStreamTimer=setInterval(generateSeedSample,10000);seedCountdownTimer=setInterval(()=>{$("seedCountdown").textContent=String(Math.max(0,Math.ceil((seedNextAt-Date.now())/1000)));},250);}
 $("seedGenerateNow").addEventListener("click",generateSeedSample);
+$("seedSampleLength").addEventListener("change",()=>{generateSeedSample();});
+$("seedCopyAll").addEventListener("click",async()=>{const latest=loadSeedSamples()[0];if(!latest||!Array.isArray(latest.words)||!latest.words.length)return;const text=latest.words.map((word,i)=>(i+1)+". "+word).join("\\n");const button=$("seedCopyAll");try{await navigator.clipboard.writeText(text);button.textContent="Copied all";setTimeout(()=>button.textContent="Copy all words",1400);}catch(e){button.textContent="Unavailable";setTimeout(()=>button.textContent="Copy all words",1400);}});
 $("seedClearHistory").addEventListener("click",()=>{if(confirm("Clear all locally recorded seed phrase samples from this browser?")){saveSeedSamples([]);renderSeedSamples();}});
 let forwardScenarioRequest=0;
 async function refreshForwardScenario(){
