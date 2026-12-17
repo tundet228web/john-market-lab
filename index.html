@@ -874,16 +874,6 @@ function makeSeedSample(){
  const words=pool.slice(0,count);
  return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
 }
-let seedStreamTimer=null,seedCountdownTimer=null,seedNextAt=0;
-function loadSeedSamples(){try{const raw=localStorage.getItem(SEED_SAMPLE_KEY);if(!raw)return [];const rows=JSON.parse(raw);if(!Array.isArray(rows))throw new Error("Saved records are not in the expected list format.");return rows.filter(row=>row&&Array.isArray(row.words)&&row.words.length&&row.words.every(w=>typeof w==="string")).map(row=>({id:String(row.id||""),createdAt:row.createdAt||new Date().toISOString(),words:row.words})).slice(0,300);}catch(e){const host=$("seedHistory");if(host)host.textContent="Saved records could not be read from this browser: "+(e.message||"storage error")+". Your browser data has not been cleared.";return [];}}
-function saveSeedSamples(rows){try{localStorage.setItem(SEED_SAMPLE_KEY,JSON.stringify(rows.slice(0,300)));}catch(e){$("seedCurrentTime").textContent="Browser storage is unavailable; this sample may not persist.";}}
-function makeSeedSample(){
- const count=Number($( "seedWordCount" ).value)===24?24:12;
- const random=new Uint32Array(count-1);crypto.getRandomValues(random);
- const words=Array.from(random,n=>SEED_SAMPLE_WORDS[n%SEED_SAMPLE_WORDS.length]);
- words.push("sample");
- return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
-}
 function renderSeedSamples(){
  const rows=loadSeedSamples(),latest=rows[0],current=$("seedCurrentWords"),history=$("seedHistory");if(!current||!history)return;
  $("seedRecordCount").textContent=rows.length+" records";
