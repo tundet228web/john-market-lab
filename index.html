@@ -1782,7 +1782,14 @@ async function refreshBackgroundTimeframeStates(force=false){
  finally{state.backgroundStatesLoading=false;renderAllTimeframePost100();}
 }
 function backgroundLiveJourneySnapshot(tf){
- const remote=state.backgroundTimeframeRows?.[tf]||{},bg=remote.backgroundJohn||{},j=bg.journey||null,nb=bg.nextBag||null;
+ const remote=state.backgroundTimeframeRows?.[tf]||{},bg=remote.backgroundJohn||{},nb=bg.nextBag||null;
+ // Older background states keep the active journey in bg.journey. Newer
+ // states also maintain independent BUY/SELL ledgers. If the legacy journey
+ // is absent, use the matching directional ledger as the current bag so the
+ // dashboard does not hide valid saved data behind a generic waiting state.
+ const ledgerSide=Number(nb?.direction)===1?"buy":Number(nb?.direction)===-1?"sell":null;
+ const directionalCurrent=ledgerSide?bg.directionalBags?.[ledgerSide]?.current:null;
+ const j=bg.journey||directionalCurrent||null;
  const live=state.backgroundLiveCandles?.[tf],fresh=!!(live&&!live.closed&&Date.now()-Number(live.receivedAt||0)<90000);
  const cap=Math.max(0,Number(j?.capacity)||0);
  const storedDelivery=Math.max(0,Number(j?.deliveryNotional??j?.bag??j?.occupancy)||0);
@@ -1793,7 +1800,7 @@ function backgroundLiveJourneySnapshot(tf){
  // Accepted occupancy is always bounded by this journey's fixed capacity.
  const acceptedLive=j&&cap>0?Math.min(Math.max(0,aligned),Math.max(0,cap-base)):0;
  const bag=j&&cap>0?Math.min(cap,base+acceptedLive):base;
- const overflow=Math.max(0,Number(bg.totalOverflowNotional)||0)+Math.max(Math.max(0,Number(j?.unaccountedFlowNotional)||0),Math.max(0,storedDelivery-cap))+Math.max(0,(fresh?aligned:0)-acceptedLive);
+ const overflow=Math.max(0,Number(bg.totalOverflowNotional)||0,Number(j?.overflowNotional)||0)+Math.max(Math.max(0,Number(j?.unaccountedFlowNotional)||0),Math.max(0,storedDelivery-cap))+Math.max(0,(fresh?aligned:0)-acceptedLive);
  const lastOutcome=bg.lastBagOutcome||null;
  const returned=Math.max(0,Number(bg.totalReturnedUnsoldNotional)||0,Number(j?.returnedUnsoldNotional)||0);
  // Provisional next-bag collection from the currently forming candle. The
