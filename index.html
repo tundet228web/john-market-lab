@@ -204,7 +204,12 @@ main#dashboardPage{margin-left:238px}
 :root[data-theme="light"] .seed-history-words span{color:#334b69}
 :root[data-theme="light"] .seed-warning{background:#fff8e8;color:#795b20;border-left-color:#d6a33e}
 @media(max-width:850px){#seedPhrasePage{margin:12px!important;padding:0 12px 25px!important}.seed-phrase-display{grid-template-columns:repeat(2,minmax(0,1fr))}.seed-history-words{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style></head>
+</style>
+<script>
+  window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
 <body>
 <aside class="app-sidebar" id="appSidebar"><div class="sidebar-brand">John's Market Study</div><div class="sidebar-caption">WORKSPACE</div><button id="dashboardTab" class="active" type="button"><span>▦</span> Dashboard</button><button id="predictionsTab" type="button"><span>◷</span> Predictions page</button><button id="pressureAlertsTab" type="button"><span>⚡</span> Market Pressure Alerts <span id="pressureAlertCount" class="pressure-alert-count">0</span></button><button id="johnDetailsTab" type="button"><span>▤</span> John details</button><button id="dataSourcesTab" type="button"><span>⌁</span> Data sources</button><button id="screenshotAnalyzerTab" type="button"><span>▧</span> Chart Screenshot Analyzer</button><button id="seedPhraseTab" type="button"><span>◇</span> Seed Phrase Samples</button><div class="sidebar-spacer"></div><div class="sidebar-note">Market study · buy and sell areas · John’s bag tracking</div></aside><div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <button id="pressureToast" class="pressure-toast" type="button" aria-label="View market pressure alert"><span class="toast-dot"></span><span class="toast-copy"><strong id="pressureToastTitle">Market pressure detected</strong><small id="pressureToastText">Tap to view the pressure region</small></span><span class="toast-open">VIEW ›</span></button>
