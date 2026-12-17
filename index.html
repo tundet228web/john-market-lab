@@ -407,12 +407,12 @@ main#dashboardPage{margin-left:238px}
 <div id="seedPhrasePage" style="display:none">
  <section class="panel">
   <div class="chart-page-title">Seed Phrase Sample Lab</div>
-  <p class="muted" style="margin:8px 0 14px">A local-only BIP-39 English vocabulary study stream. Each 12- or 24-item sample uses fresh words from the official 2,048-word list and ends with a clearly invalid STUDY-ONLY marker. A new sample appears every 10 seconds while this page is open.</p>
-  <div class="seed-warning"><strong>DEMO ONLY — NOT A WALLET RECOVERY PHRASE.</strong> BIP-39 vocabulary practice only. Every sample ends with STUDY-ONLY, which is not a BIP-39 word; samples are deliberately invalid and cannot restore or access a wallet. Never enter a real recovery phrase here.</div>
+  <p class="muted" style="margin:8px 0 14px">A local-only vocabulary collection using words from the BIP-39 English list. Each collection contains 10 shuffled vocabulary cards—not a phrase or wallet credential. A new collection appears every 10 seconds while this page is open.</p>
+  <div class="seed-warning"><strong>VOCABULARY PRACTICE ONLY.</strong> These are shuffled word cards, not an ordered recovery phrase and cannot restore or access a wallet. Never enter a real recovery phrase here.</div>
   <div class="decision" style="margin-top:14px">
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST SAMPLE</span><h2 style="margin:10px 0 0">Next sample in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><label for="seedWordCount" class="muted">Sample length</label><select id="seedWordCount"><option value="12">12 words</option><option value="24">24 words</option></select><button id="seedGenerateNow" type="button">Generate sample now</button></div></div>
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><span class="pill">LATEST VOCABULARY SET</span><h2 style="margin:10px 0 0">Next set in <b id="seedCountdown">10</b>s</h2></div><div class="toolbar" style="margin:0"><button id="seedGenerateNow" type="button">Generate set now</button></div></div>
    <div class="seed-phrase-display" id="seedCurrentWords" aria-live="polite"></div>
-    <div class="toolbar" style="margin-top:12px"><button id="seedCopyCurrent" type="button">Copy sample phrase</button><span class="muted" id="seedCopyStatus" aria-live="polite">Copies fictional study tokens only.</span></div>
+    
    <div class="muted" id="seedCurrentTime">Waiting for first sample…</div>
   </div>
   <div class="decision" style="margin-top:14px">
@@ -856,14 +856,11 @@ let seedStreamTimer=null,seedCountdownTimer=null,seedNextAt=0;
 function loadSeedSamples(){try{const raw=localStorage.getItem(SEED_SAMPLE_KEY);if(!raw)return [];const rows=JSON.parse(raw);if(!Array.isArray(rows))throw new Error("Saved records are not in the expected list format.");return rows.filter(row=>row&&Array.isArray(row.words)&&row.words.length&&row.words.every(w=>typeof w==="string")).map(row=>({id:String(row.id||""),createdAt:row.createdAt||new Date().toISOString(),words:row.words})).slice(0,300);}catch(e){const host=$("seedHistory");if(host)host.textContent="Saved records could not be read from this browser: "+(e.message||"storage error")+". Your browser data has not been cleared.";return [];}}
 function saveSeedSamples(rows){try{localStorage.setItem(SEED_SAMPLE_KEY,JSON.stringify(rows.slice(0,300)));}catch(e){$("seedCurrentTime").textContent="Browser storage is unavailable; this sample may not persist.";}}
 function makeSeedSample(){
- const count=Number($("seedWordCount").value)===24?24:12;
  const pool=SEED_SAMPLE_WORDS.slice();
  const random=new Uint32Array(pool.length);crypto.getRandomValues(random);
  for(let i=pool.length-1;i>0;i--){const j=random[i]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
- // One deliberately invalid final marker guarantees this is not a BIP-39 phrase.
- const words=pool.slice(0,count-1);
- words.push("STUDY-ONLY");
- return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
+ // Ten shuffled vocabulary cards are intentionally not an ordered recovery phrase.
+ return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words:pool.slice(0,10)};
 }
 
 function renderSeedSamples(){
@@ -874,27 +871,12 @@ function renderSeedSamples(){
  else{$("seedCurrentTime").textContent="Waiting for first sample…";}
  history.replaceChildren();
  if(!rows.length){if(!history.textContent.startsWith("Saved records could not be read"))history.textContent="No saved records found in this browser yet. A new educational sample will be added automatically.";return;}
- rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent=row.words.length+"-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.forEach((word,i)=>{const item=document.createElement("span");item.textContent=String(i+1).padStart(2,"0")+" · "+word;words.append(item);});const actions=document.createElement("div");actions.className="toolbar";actions.style.marginTop="10px";const copy=document.createElement("button");copy.type="button";copy.textContent="Copy this complete phrase";copy.addEventListener("click",async()=>{const status=card.querySelector(".seed-copy-row-status");try{await copySeedPhraseText(row.words.join(" "));status.textContent="Complete demo phrase copied."; }catch(e){status.textContent="Copy unavailable. Select the displayed words manually.";}});const status=document.createElement("span");status.className="muted seed-copy-row-status";status.setAttribute("aria-live","polite");actions.append(copy,status);card.append(head,words,actions);history.append(card);});
+ rows.forEach(row=>{const card=document.createElement("article");card.className="seed-history-card";const head=document.createElement("header");const stamp=document.createElement("span");stamp.textContent=new Date(row.createdAt).toLocaleString();const label=document.createElement("span");label.textContent=row.words.length+"-word demo sample";head.append(stamp,label);const words=document.createElement("div");words.className="seed-history-words";row.words.slice(0,10).forEach(word=>{const item=document.createElement("span");item.textContent=word;words.append(item);});card.append(head,words);history.append(card);});
 }
-async function copySeedPhraseText(phrase){if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(phrase);return;}const area=document.createElement("textarea");area.value=phrase;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();const copied=document.execCommand("copy");area.remove();if(!copied)throw new Error("Copy unavailable");}
 function generateSeedSample(){const rows=loadSeedSamples();rows.unshift(makeSeedSample());saveSeedSamples(rows);renderSeedSamples();seedNextAt=Date.now()+10000;}
 function stopSeedSampleStream(){if(seedStreamTimer){clearInterval(seedStreamTimer);seedStreamTimer=null;}if(seedCountdownTimer){clearInterval(seedCountdownTimer);seedCountdownTimer=null;}}
 function startSeedSampleStream(){stopSeedSampleStream();renderSeedSamples();generateSeedSample();seedStreamTimer=setInterval(generateSeedSample,10000);seedCountdownTimer=setInterval(()=>{$("seedCountdown").textContent=String(Math.max(0,Math.ceil((seedNextAt-Date.now())/1000)));},250);}
 $("seedGenerateNow").addEventListener("click",generateSeedSample);
-$("seedCopyCurrent").addEventListener("click",async()=>{
- const latest=loadSeedSamples()[0];
- const status=$("seedCopyStatus");
- if(!latest){status.textContent="Generate a sample first.";return;}
- const phrase=latest.words.join(" ");
- try{
-  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(phrase);}
-  else{
-   const area=document.createElement("textarea");area.value=phrase;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();
-   const copied=document.execCommand("copy");area.remove();if(!copied)throw new Error("Copy unavailable");
-  }
-  status.textContent="Demo sample copied. It is not a real wallet recovery phrase.";
- }catch(e){status.textContent="Copy failed. Please select and copy the words manually.";}
-});
 $("seedClearHistory").addEventListener("click",()=>{if(confirm("Clear all locally recorded seed phrase samples from this browser?")){saveSeedSamples([]);renderSeedSamples();}});
 let forwardScenarioRequest=0;
 async function refreshForwardScenario(){
