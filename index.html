@@ -847,9 +847,6 @@ function showPage(page){
  if(details)syncDashboardSummary();
 }
 
-/* Fictional study-token stream. Tokens are deliberately compound and
-   numbered; they are not BIP-39 vocabulary and cannot form wallet credentials. */
-const SEED_SAMPLE_KEY="johnMarketLab:seed-samples:v1";
 /* Official BIP-39 English vocabulary used for educational recognition practice.
    Samples intentionally append a non-BIP39 marker, so they are never valid
    wallet recovery phrases and cannot be imported. */
@@ -869,16 +866,6 @@ function makeSeedSample(){
  return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
 }
 
-function loadSeedSamples(){try{const raw=localStorage.getItem(SEED_SAMPLE_KEY);if(!raw)return [];const rows=JSON.parse(raw);if(!Array.isArray(rows))throw new Error("Saved records are not in the expected list format.");return rows.filter(row=>row&&Array.isArray(row.words)&&row.words.length&&row.words.every(w=>typeof w==="string")).map(row=>({id:String(row.id||""),createdAt:row.createdAt||new Date().toISOString(),words:row.words})).slice(0,300);}catch(e){const host=$("seedHistory");if(host)host.textContent="Saved records could not be read from this browser: "+(e.message||"storage error")+". Your browser data has not been cleared.";return [];}}
-function saveSeedSamples(rows){try{localStorage.setItem(SEED_SAMPLE_KEY,JSON.stringify(rows.slice(0,300)));}catch(e){$("seedCurrentTime").textContent="Browser storage is unavailable; this sample may not persist.";}}
-function makeSeedSample(){
- const count=Number($("seedWordCount").value)===24?24:12;
- const pool=SEED_SAMPLE_TOKENS.slice();
- const random=new Uint32Array(pool.length);crypto.getRandomValues(random);
- for(let i=pool.length-1;i>0;i--){const j=random[i]%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]];}
- const words=pool.slice(0,count);
- return {id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),createdAt:new Date().toISOString(),words};
-}
 function renderSeedSamples(){
  const rows=loadSeedSamples(),latest=rows[0],current=$("seedCurrentWords"),history=$("seedHistory");if(!current||!history)return;
  $("seedRecordCount").textContent=rows.length+" records";
